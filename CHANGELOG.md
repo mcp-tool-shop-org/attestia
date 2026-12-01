@@ -6,6 +6,11 @@ All notable changes to Attestia, organized by development phase.
 
 ## [Unreleased]
 
+## [2.1.4] - 2026-12-01
+
+- fix(deps): resolve 27 pnpm audit advisories incl. critical cross-spawn and hono (#39)
+- fix(deps): resolve all 8 npm audit vulnerabilities in site/ (lockfile-only) (#40)
+
 ## [2.1.3] - 2026-10-25
 
 ### Security
