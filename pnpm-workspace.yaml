@@ -3,9 +3,17 @@ packages:
 
 # Security-advisory overrides (pnpm 10.x reads these from pnpm-workspace.yaml,
 # not package.json). bn.js/ws patch moderate advisories on the Solana read path;
-# minimatch/rollup patch dev-tooling advisories.
+# minimatch/rollup patch dev-tooling advisories; vite patches the launch-editor /
+# dev-server advisories pulled transitively by vitest 3. tinypool is forced to the
+# patched 2.1.2+ line: vitest 3 requests tinypool ^1.1.1, but the published advisory
+# ranges (GHSA-5gmw-xhrv-c9v3 "<=2.1.0", GHSA-85c8-ppgw-ccpr "<2.1.2") match the
+# whole 1.x line too, so audit flags 1.1.1 as critical. 2.x is API-compatible with
+# the Tinypool surface vitest 3 uses (verified by the full test run) and satisfies
+# its Node engine (^20 || >=22).
 overrides:
   "minimatch@<3.1.4": "^3.1.4"
   "rollup@<4.59.0": "^4.59.0"
   "bn.js": "5.2.3"
-  "ws": "^8.21.0"
+  "ws": "^8.23.0"
+  "vite@<6.4.4": "^6.4.6"
+  "tinypool@<2.1.2": "^2.2.0"

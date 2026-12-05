@@ -47,7 +47,32 @@ function createMockFetch(
     }
 
     if (config.delay !== undefined) {
-      await new Promise((resolve) => setTimeout(resolve, config.delay));
+      // Honour the AbortSignal the client passes (fetchWithTimeout aborts via an
+      // AbortController when its timeout fires). Real fetch rejects promptly with
+      // an AbortError when the signal fires mid-flight — mirror that contract so a
+      // short client timeout wins the race against this delay instead of the mock
+      // sleeping for the full duration and hanging the test.
+      const signal = _init?.signal;
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        }, config.delay);
+
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(new DOMException("The operation was aborted", "AbortError"));
+        };
+
+        if (signal) {
+          if (signal.aborted) {
+            // Already aborted before we started waiting.
+            onAbort();
+            return;
+          }
+          signal.addEventListener("abort", onAbort, { once: true });
+        }
+      });
     }
 
     const headers = new Headers(config.headers ?? {});
@@ -369,41 +394,37 @@ describe("HttpClient retry logic", () => {
 // =============================================================================
 
 describe("HttpClient timeout", () => {
-  it("throws timeout error when request exceeds timeout", async () => {
-    const abortError = new Error("The operation was aborted");
-    abortError.name = "AbortError";
-
+  it("throws TIMEOUT when the request outlives the timeout (abort honoured)", async () => {
+    // The mock would take 5000ms, but the client's 50ms timeout fires first and
+    // aborts the request via its AbortController. createMockFetch honours that
+    // signal and rejects promptly with an AbortError, which fetchWithTimeout
+    // normalises to a TIMEOUT AttestiaError — so this resolves in ~50ms, not 5s.
     const mockFetch = createMockFetch([
       { status: 200, body: { data: {} }, delay: 5000 },
     ]);
 
-    // Override mock to check abort signal
-    const abortAwareFetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-      // Simulate checking abort signal
-      if (init?.signal?.aborted) {
-        throw abortError;
-      }
-      // Return after checking - but in reality the timeout will fire first
-      return await (mockFetch as Function)(url, init);
-    }) as unknown as typeof fetch;
-
     const client = new HttpClient({
       baseUrl: "https://api.example.com",
-      fetchFn: abortAwareFetch,
-      timeout: 50, // Very short timeout
+      fetchFn: mockFetch,
+      timeout: 50, // Very short timeout — must win the race against the delay.
       retries: 0,
     });
 
-    // This should either timeout or complete depending on timing
-    // The important thing is it doesn't hang
+    // Must genuinely reject with a TIMEOUT (the abort must propagate) — not
+    // merely "not hang". A single request is made so the one-entry mock is not
+    // exhausted.
     try {
       await client.get("/slow-endpoint");
+      expect.fail("Expected the request to time out");
     } catch (error) {
       expect(error).toBeInstanceOf(AttestiaError);
-      if (error instanceof AttestiaError) {
-        expect(["TIMEOUT", "NETWORK_ERROR"]).toContain(error.code);
-      }
+      expect((error as AttestiaError).code).toBe("TIMEOUT");
+      expect((error as AttestiaError).message).toContain("timed out");
+      expect((error as AttestiaError).statusCode).toBe(0);
     }
+
+    // The mock was invoked exactly once (no retries on a timed-out GET here).
+    expect(mockFetch).toHaveBeenCalledOnce();
   });
 });
 
