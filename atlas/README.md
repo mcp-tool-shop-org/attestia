@@ -1,30 +1,29 @@
 # attestia: how it works
 
-Mapped at 2026-11-11 from commit 57d5745 by Atlas 1.26.0.
+Mapped at 2026-12-05 from commit e1927a7 by Atlas 1.28.0.
 
 ## What this is
 
-23 parts, mostly TypeScript (411 files), JavaScript (3), CSS (2) and Astro (1). Work enters through 5 doors; Publish to GHCR and Release each reach 16 parts, and Publish to GHCR is followed because it comes first by name. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.
+23 parts, mostly TypeScript (412 files), JavaScript (3), CSS (2) and Astro (1). Work enters through 5 doors; Publish to GHCR and Release each reach 16 parts, and Publish to GHCR is followed because it comes first by name. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.
 
-## What changed since 2026-10-15 (4ce59c2)
+## What changed since 2026-11-11 (57d5745)
 
-- CI now also runs packages/attestia/tests/, packages/event-store/tests/torn-tail-resume.test.ts and packages/node/tests/zod-schemas.test.ts.
-- Publish to GHCR now also starts on a `workflow_call` event.
-- Release now also runs packages/event-store/tests/torn-tail-resume.test.ts, packages/node/src/main.ts and packages/node/tests/zod-schemas.test.ts.
-- And 1 more change to a door.
-- 5 files added and 45 changed content, across 12 parts.
+- CI now also runs packages/registrum/tests/helpers-and-validation.test.ts.
+- Release now also starts by hand.
+- Release now also runs packages/registrum/tests/helpers-and-validation.test.ts.
+- 1 file added and 22 changed content, across 17 parts.
 
 ## What comes in
 
 1. **Publish to GHCR.** When a release is published; on a `workflow_call` event; or by hand. Runs packages/attestia/bundle-dts.mjs and packages/node/src/main.ts; builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 193 more; packs package.json, packages/, packages/attestia/package.json and 17 more into an image.
-2. **Release.** When a tag matching `v*` is pushed. Runs packages/attestia/bundle-dts.mjs, packages/node/src/main.ts, packages/attestia/tests/ and 187 more; builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 193 more; packs package.json, packages/, packages/attestia/package.json and 17 more into an image.
-3. **CI.** On a pull request to main; on a push to main touching 13 paths; or by hand. Runs packages/attestia/bundle-dts.mjs, packages/attestia/tests/, packages/chain-observer/tests/chains.test.ts and 186 more; builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 193 more.
+2. **Release.** When a tag matching `v*` is pushed; or by hand. Runs packages/attestia/bundle-dts.mjs, packages/node/src/main.ts, packages/attestia/tests/ and 188 more; builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 193 more; packs package.json, packages/, packages/attestia/package.json and 17 more into an image.
+3. **CI.** On a pull request to main; on a push to main touching 13 paths; or by hand. Runs packages/attestia/bundle-dts.mjs, packages/attestia/tests/, packages/chain-observer/tests/chains.test.ts and 187 more; builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 193 more.
 4. **Deploy site to GitHub Pages.** On a push to main touching 2 paths; or by hand. Runs site/astro.config.mjs and site/src/.
 5. **@mcptoolshop/attestia** (the package people import). Loads packages/attestia/dist/index.d.ts, built from a source this map cannot place.
 
 ## What happens through Publish to GHCR
 
-1. The workflow runs packages/attestia/bundle-dts.mjs in attestia and packages/node/src/main.ts in node; it builds 13 files in attestia, packages/chain-observer/src/ in chain-observer, packages/demo/src/ in demo, packages/event-store/src/ in event-store, packages/ledger/src/ in ledger, and 146 files in 10 more parts; it packs packages/attestia/package.json in attestia, packages/chain-observer/package.json in chain-observer, packages/demo/package.json in demo, packages/event-store/package.json in event-store, packages/ledger/package.json in ledger, and 424 files in 12 more places into an image.
+1. The workflow runs packages/attestia/bundle-dts.mjs in attestia and packages/node/src/main.ts in node; it builds 13 files in attestia, packages/chain-observer/src/ in chain-observer, packages/demo/src/ in demo, packages/event-store/src/ in event-store, packages/ledger/src/ in ledger, and 146 files in 10 more parts; it packs packages/attestia/package.json in attestia, packages/chain-observer/package.json in chain-observer, packages/demo/package.json in demo, packages/event-store/package.json in event-store, packages/ledger/package.json in ledger, and 425 files in 12 more places into an image.
    1. Inside packages/node/src/main.ts, `main` does, in order: `config.ts` (3 steps) and `createApp`.
    2. **`createApp`** runs, in order:
       1. `requestIdMiddleware`
@@ -47,9 +46,9 @@ Publish to GHCR writes only to packages/attestia/dist/, which is not tracked.
 
 ## The other doors
 
-**Release** runs packages/attestia/bundle-dts.mjs, packages/node/src/main.ts, packages/attestia/tests/ and 187 more, builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 193 more, packs package.json, packages/, packages/attestia/package.json and 17 more into an image, writes to packages/attestia/dist/, which is not tracked, publishes @mcptoolshop/attestia to npm and a container image, and creates a GitHub release.
+**Release** runs packages/attestia/bundle-dts.mjs, packages/node/src/main.ts, packages/attestia/tests/ and 188 more, builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 193 more, packs package.json, packages/, packages/attestia/package.json and 17 more into an image, writes to packages/attestia/dist/, which is not tracked, publishes @mcptoolshop/attestia to npm, creates a GitHub release, and publishes a container image on a tag push.
 
-**CI** runs packages/attestia/bundle-dts.mjs, packages/attestia/tests/, packages/chain-observer/tests/chains.test.ts and 186 more, builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 193 more, writes to packages/attestia/dist/, which is not tracked, and uploads coverage to Codecov.
+**CI** runs packages/attestia/bundle-dts.mjs, packages/attestia/tests/, packages/chain-observer/tests/chains.test.ts and 187 more, builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 193 more, writes to packages/attestia/dist/, which is not tracked, and uploads coverage to Codecov.
 
 **Deploy site to GitHub Pages** runs site/astro.config.mjs and site/src/, and deploys the site.
 
@@ -93,7 +92,7 @@ Nothing in this repository writes to a tracked place this map can see.
 
 ## Hand-authored
 
-People write .github/, assets/, docs/, resources/, the repository root, site/ and specs/; 5 writes with paths built at run time may land here.
+People write .github/, docs/, resources/, the repository root, site/ and specs/. The data in assets/ is written by no code this map names; 5 writes with paths built at run time may land here.
 
 ## Where to start
 

@@ -126,54 +126,47 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 5,
-      "changed": 45,
+      "added": 1,
+      "assigned": 0,
+      "changed": 22,
       "moved": 0,
-      "parts": 12,
-      "removed": 0
+      "parts": 17,
+      "removed": 0,
+      "unassigned": 0
     },
     "items": [
       {
         "kind": "door",
-        "sentence": "CI now also runs packages/attestia/tests/, packages/event-store/tests/torn-tail-resume.test.ts and packages/node/tests/zod-schemas.test.ts.",
+        "sentence": "CI now also runs packages/registrum/tests/helpers-and-validation.test.ts.",
         "subjects": [
           ".github/workflows/ci.yml",
-          "packages/attestia/tests/",
-          "packages/event-store/tests/torn-tail-resume.test.ts",
-          "packages/node/tests/zod-schemas.test.ts"
+          "packages/registrum/tests/helpers-and-validation.test.ts"
         ]
       },
       {
         "kind": "door",
-        "sentence": "Publish to GHCR now also starts on a `workflow_call` event.",
+        "sentence": "Release now also starts by hand.",
         "subjects": [
-          ".github/workflows/docker.yml"
+          ".github/workflows/release.yml"
         ]
       },
       {
         "kind": "door",
-        "sentence": "Release now also runs packages/event-store/tests/torn-tail-resume.test.ts, packages/node/src/main.ts and packages/node/tests/zod-schemas.test.ts.",
+        "sentence": "Release now also runs packages/registrum/tests/helpers-and-validation.test.ts.",
         "subjects": [
           ".github/workflows/release.yml",
-          "packages/event-store/tests/torn-tail-resume.test.ts",
-          "packages/node/src/main.ts",
-          "packages/node/tests/zod-schemas.test.ts"
+          "packages/registrum/tests/helpers-and-validation.test.ts"
         ]
-      },
-      {
-        "kind": "door",
-        "sentence": "And 1 more change to a door.",
-        "subjects": []
       },
       {
         "kind": "counts",
-        "sentence": "5 files added and 45 changed content, across 12 parts.",
+        "sentence": "1 file added and 22 changed content, across 17 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "4ce59c244b3f7453e4740c2fd1e49361aeec6c7d",
-      "generatedAt": "2026-10-15T01:17:25.260Z"
+      "commit": "57d57458dd8b12988fc8ebd268365dc49766483e",
+      "generatedAt": "2026-11-11T22:08:17.268Z"
     },
     "unchanged": false
   },
@@ -182,9 +175,9 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 0 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 0,
-  "commit": "57d57458dd8b12988fc8ebd268365dc49766483e",
+  "commit": "e1927a7564831fe090f61f3e1ddf7ff5f392d9cb",
   "defaultBranch": "main",
-  "derived": "23 parts, mostly TypeScript (411 files), JavaScript (3), CSS (2) and Astro (1). Work enters through 5 doors; Publish to GHCR and Release each reach 16 parts, and Publish to GHCR is followed because it comes first by name. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.",
+  "derived": "23 parts, mostly TypeScript (412 files), JavaScript (3), CSS (2) and Astro (1). Work enters through 5 doors; Publish to GHCR and Release each reach 16 parts, and Publish to GHCR is followed because it comes first by name. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.",
   "doors": [
     {
       "builds": [
@@ -290,7 +283,7 @@
         {
           "boundary": "registrum",
           "depth": 0,
-          "files": 51
+          "files": 52
         },
         {
           "boundary": "root",
@@ -449,7 +442,7 @@
         {
           "boundary": "registrum",
           "depth": 0,
-          "files": 51
+          "files": 52
         },
         {
           "boundary": "root",
@@ -542,6 +535,7 @@
         "packages/registrum/tests/attestation/",
         "packages/registrum/tests/dual-witness.test.ts",
         "packages/registrum/tests/error-ux.test.ts",
+        "packages/registrum/tests/helpers-and-validation.test.ts",
         "packages/registrum/tests/invariants.test.ts",
         "packages/registrum/tests/observability.test.ts",
         "packages/registrum/tests/parity/identity.parity.test.ts",
@@ -590,15 +584,17 @@
         "packages/witness/tests/witness-mocked.test.ts",
         "packages/witness/tests/witness.test.ts"
       ],
-      "runsCount": 101,
-      "runsMore": 187,
+      "runsCount": 102,
+      "runsMore": 188,
       "sends": [
-        "publishes @mcptoolshop/attestia to npm and a container image",
-        "creates a GitHub release"
+        "publishes @mcptoolshop/attestia to npm",
+        "creates a GitHub release",
+        "publishes a container image on a tag push"
       ],
       "stages": [],
       "triggers": [
-        "when a tag matching `v*` is pushed"
+        "when a tag matching `v*` is pushed",
+        "or by hand"
       ],
       "untracked": "packages/attestia/dist/, which is not tracked"
     },
@@ -684,7 +680,7 @@
         {
           "boundary": "registrum",
           "depth": 0,
-          "files": 48
+          "files": 49
         },
         {
           "boundary": "sdk",
@@ -771,6 +767,7 @@
         "packages/registrum/tests/attestation/",
         "packages/registrum/tests/dual-witness.test.ts",
         "packages/registrum/tests/error-ux.test.ts",
+        "packages/registrum/tests/helpers-and-validation.test.ts",
         "packages/registrum/tests/invariants.test.ts",
         "packages/registrum/tests/observability.test.ts",
         "packages/registrum/tests/parity/identity.parity.test.ts",
@@ -819,8 +816,8 @@
         "packages/witness/tests/witness-mocked.test.ts",
         "packages/witness/tests/witness.test.ts"
       ],
-      "runsCount": 100,
-      "runsMore": 186,
+      "runsCount": 101,
+      "runsMore": 187,
       "sends": [
         "uploads coverage to Codecov"
       ],
@@ -959,9 +956,9 @@
       "to": "types"
     }
   ],
-  "engine": "1.26.0",
+  "engine": "1.28.0",
   "generated": [],
-  "generatedAt": "2026-11-11T22:08:17.268Z",
+  "generatedAt": "2026-12-05T20:43:51.471Z",
   "limits": [
     "5 writes and 7 reads use paths built at run time and are not named here.",
     "1 write goes to places this repository does not track, so it is not listed as generated.",
@@ -1107,7 +1104,7 @@
   ],
   "summary": null,
   "summaryFrom": null,
-  "testFiles": 196,
+  "testFiles": 197,
   "testedBy": {
     "attestia": 9,
     "chain-observer": 32,
@@ -1117,11 +1114,11 @@
     "node": 46,
     "proof": 10,
     "reconciler": 25,
-    "registrum": 43,
+    "registrum": 44,
     "scripts": 0,
     "sdk": 6,
     "treasury": 10,
-    "types": 123,
+    "types": 124,
     "vault": 11,
     "verify": 30,
     "witness": 34
