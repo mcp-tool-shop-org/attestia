@@ -86,7 +86,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "demo",
-      "qualifyingSourceCommits": 1,
+      "qualifyingSourceCommits": 0,
       "rebaseline": null
     },
     {
@@ -184,7 +184,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "proof",
-      "qualifyingSourceCommits": 2,
+      "qualifyingSourceCommits": 1,
       "rebaseline": null
     },
     {
@@ -227,7 +227,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "registrum",
-      "qualifyingSourceCommits": 1,
+      "qualifyingSourceCommits": 2,
       "rebaseline": null
     },
     {
@@ -275,7 +275,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "scripts",
-      "qualifyingSourceCommits": 1,
+      "qualifyingSourceCommits": 0,
       "rebaseline": null
     },
     {
@@ -293,7 +293,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "sdk",
-      "qualifyingSourceCommits": 1,
+      "qualifyingSourceCommits": 2,
       "rebaseline": null
     },
     {
@@ -309,7 +309,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "site",
-      "qualifyingSourceCommits": 7,
+      "qualifyingSourceCommits": 4,
       "rebaseline": null
     },
     {
@@ -344,7 +344,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "treasury",
-      "qualifyingSourceCommits": 2,
+      "qualifyingSourceCommits": 1,
       "rebaseline": null
     },
     {
@@ -374,7 +374,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "types",
-      "qualifyingSourceCommits": 2,
+      "qualifyingSourceCommits": 0,
       "rebaseline": null
     },
     {
@@ -394,7 +394,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "vault",
-      "qualifyingSourceCommits": 1,
+      "qualifyingSourceCommits": 0,
       "rebaseline": null
     },
     {
@@ -447,48 +447,43 @@
         "path": ".dockerignore"
       },
       {
-        "commits": 17,
-        "lines": 348,
+        "commits": 15,
+        "lines": 302,
         "path": ".github/workflows/ci.yml"
       },
       {
-        "commits": 5,
-        "lines": 38,
+        "commits": 2,
+        "lines": 24,
         "path": ".github/workflows/docker.yml"
       },
       {
-        "commits": 1,
-        "lines": 8,
-        "path": ".github/workflows/pages.yml"
-      },
-      {
-        "commits": 5,
-        "lines": 238,
+        "commits": 6,
+        "lines": 239,
         "path": ".github/workflows/release.yml"
       },
       {
-        "commits": 4,
-        "lines": 14,
+        "commits": 2,
+        "lines": 8,
         "path": ".gitignore"
       },
       {
-        "commits": 20,
-        "lines": 391,
+        "commits": 18,
+        "lines": 310,
         "path": "CHANGELOG.md"
       },
       {
-        "commits": 12,
-        "lines": 207,
+        "commits": 9,
+        "lines": 101,
         "path": "HANDBOOK.md"
       },
       {
-        "commits": 7,
-        "lines": 32,
+        "commits": 4,
+        "lines": 8,
         "path": "INDEX.md"
       },
       {
-        "commits": 5,
-        "lines": 10,
+        "commits": 2,
+        "lines": 4,
         "path": "INSTITUTIONAL_READINESS.md"
       },
       {
@@ -497,68 +492,68 @@
         "path": "LICENSE"
       },
       {
-        "commits": 7,
-        "lines": 648,
+        "commits": 5,
+        "lines": 450,
         "path": "README.es.md"
       },
       {
-        "commits": 7,
-        "lines": 742,
+        "commits": 5,
+        "lines": 528,
         "path": "README.fr.md"
       },
       {
-        "commits": 7,
-        "lines": 668,
+        "commits": 5,
+        "lines": 446,
         "path": "README.hi.md"
       },
       {
-        "commits": 7,
-        "lines": 738,
+        "commits": 5,
+        "lines": 508,
         "path": "README.it.md"
       },
       {
-        "commits": 7,
-        "lines": 718,
+        "commits": 5,
+        "lines": 472,
         "path": "README.ja.md"
       },
       {
-        "commits": 10,
-        "lines": 192,
+        "commits": 5,
+        "lines": 100,
         "path": "README.md"
       },
       {
-        "commits": 7,
-        "lines": 664,
+        "commits": 5,
+        "lines": 406,
         "path": "README.pt-BR.md"
       },
       {
-        "commits": 7,
-        "lines": 698,
+        "commits": 5,
+        "lines": 460,
         "path": "README.zh.md"
       },
       {
-        "commits": 8,
-        "lines": 80,
+        "commits": 5,
+        "lines": 18,
         "path": "ROADMAP.md"
       },
       {
-        "commits": 6,
-        "lines": 30,
+        "commits": 3,
+        "lines": 8,
         "path": "SCORECARD.md"
       },
       {
-        "commits": 4,
-        "lines": 12,
+        "commits": 2,
+        "lines": 4,
         "path": "SHIP_GATE.md"
       },
       {
-        "commits": 4,
-        "lines": 90,
+        "commits": 2,
+        "lines": 4,
         "path": "VERIFICATION_GUIDE.md"
       },
       {
-        "commits": 9,
-        "lines": 599,
+        "commits": 10,
+        "lines": 630,
         "path": "atlas/README.md"
       },
       {
@@ -567,43 +562,38 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 9,
-        "lines": 4259,
+        "commits": 10,
+        "lines": 4435,
         "path": "atlas/page.json"
       },
       {
-        "commits": 9,
-        "lines": 6839,
+        "commits": 10,
+        "lines": 7138,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 9,
-        "lines": 41054,
+        "commits": 10,
+        "lines": 41873,
         "path": "atlas/structure.json"
       },
       {
-        "commits": 4,
-        "lines": 44,
+        "commits": 2,
+        "lines": 36,
         "path": "codecov.yml"
       },
       {
-        "commits": 6,
-        "lines": 45,
+        "commits": 4,
+        "lines": 23,
         "path": "docker-compose.yml"
       },
       {
-        "commits": 1,
-        "lines": 254,
-        "path": "docs/crucible-integration-roadmap.md"
-      },
-      {
-        "commits": 6,
-        "lines": 12,
+        "commits": 3,
+        "lines": 6,
         "path": "docs/index.md"
       },
       {
-        "commits": 19,
-        "lines": 48,
+        "commits": 18,
+        "lines": 38,
         "path": "package.json"
       },
       {
@@ -657,8 +647,8 @@
         "path": "packages/attestia/bundle-dts.mjs"
       },
       {
-        "commits": 18,
-        "lines": 255,
+        "commits": 20,
+        "lines": 259,
         "path": "packages/attestia/package.json"
       },
       {
@@ -752,34 +742,19 @@
         "path": "packages/chain-observer/README.md"
       },
       {
-        "commits": 6,
-        "lines": 12,
+        "commits": 7,
+        "lines": 16,
         "path": "packages/chain-observer/package.json"
       },
       {
         "commits": 3,
-        "lines": 384,
-        "path": "packages/chain-observer/src/errors.ts"
-      },
-      {
-        "commits": 6,
-        "lines": 1116,
+        "lines": 428,
         "path": "packages/chain-observer/src/evm/evm-observer.ts"
       },
       {
-        "commits": 3,
-        "lines": 10,
-        "path": "packages/chain-observer/src/index.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 224,
-        "path": "packages/chain-observer/src/observer.ts"
-      },
-      {
         "commits": 2,
-        "lines": 52,
-        "path": "packages/chain-observer/src/registry.ts"
+        "lines": 158,
+        "path": "packages/chain-observer/src/observer.ts"
       },
       {
         "commits": 2,
@@ -787,8 +762,8 @@
         "path": "packages/chain-observer/src/retry.ts"
       },
       {
-        "commits": 6,
-        "lines": 529,
+        "commits": 4,
+        "lines": 215,
         "path": "packages/chain-observer/src/solana/solana-observer.ts"
       },
       {
@@ -797,24 +772,19 @@
         "path": "packages/chain-observer/src/solana/with-retry.ts"
       },
       {
-        "commits": 5,
-        "lines": 452,
+        "commits": 3,
+        "lines": 230,
         "path": "packages/chain-observer/src/xrpl/xrpl-observer.ts"
       },
       {
-        "commits": 5,
-        "lines": 1124,
+        "commits": 3,
+        "lines": 336,
         "path": "packages/chain-observer/tests/error-ux.test.ts"
       },
       {
-        "commits": 5,
-        "lines": 388,
+        "commits": 3,
+        "lines": 256,
         "path": "packages/chain-observer/tests/evm/evm-observer.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 100,
-        "path": "packages/chain-observer/tests/registry.test.ts"
       },
       {
         "commits": 2,
@@ -857,18 +827,13 @@
         "path": "packages/chain-observer/tests/xrpl/xrpl-observer.test.ts"
       },
       {
-        "commits": 5,
-        "lines": 12,
+        "commits": 3,
+        "lines": 6,
         "path": "packages/demo/package.json"
       },
       {
         "commits": 3,
-        "lines": 1364,
-        "path": "packages/demo/src/index.ts"
-      },
-      {
-        "commits": 5,
-        "lines": 1332,
+        "lines": 26,
         "path": "packages/demo/src/pipeline.ts"
       },
       {
@@ -877,33 +842,23 @@
         "path": "packages/event-store/README.md"
       },
       {
-        "commits": 2,
-        "lines": 4,
+        "commits": 3,
+        "lines": 8,
         "path": "packages/event-store/package.json"
       },
       {
         "commits": 2,
-        "lines": 82,
-        "path": "packages/event-store/src/catalog.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 190,
+        "lines": 132,
         "path": "packages/event-store/src/hash-chain.ts"
       },
       {
-        "commits": 2,
-        "lines": 118,
-        "path": "packages/event-store/src/in-memory-store.ts"
-      },
-      {
-        "commits": 5,
-        "lines": 29,
+        "commits": 3,
+        "lines": 23,
         "path": "packages/event-store/src/index.ts"
       },
       {
-        "commits": 7,
-        "lines": 1248,
+        "commits": 4,
+        "lines": 882,
         "path": "packages/event-store/src/jsonl-store.ts"
       },
       {
@@ -912,23 +867,13 @@
         "path": "packages/event-store/src/snapshot-store.ts"
       },
       {
-        "commits": 4,
-        "lines": 12,
+        "commits": 2,
+        "lines": 6,
         "path": "packages/event-store/src/types.ts"
       },
       {
         "commits": 2,
-        "lines": 120,
-        "path": "packages/event-store/tests/catalog.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 200,
-        "path": "packages/event-store/tests/hash-chain-property.test.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 266,
+        "lines": 188,
         "path": "packages/event-store/tests/hash-chain.test.ts"
       },
       {
@@ -937,8 +882,8 @@
         "path": "packages/event-store/tests/jsonl-recovery-hardening.test.ts"
       },
       {
-        "commits": 4,
-        "lines": 560,
+        "commits": 2,
+        "lines": 132,
         "path": "packages/event-store/tests/jsonl-store.test.ts"
       },
       {
@@ -947,8 +892,8 @@
         "path": "packages/event-store/tests/snapshot-store-hardening.test.ts"
       },
       {
-        "commits": 4,
-        "lines": 504,
+        "commits": 2,
+        "lines": 8,
         "path": "packages/event-store/tests/telemetry.test.ts"
       },
       {
@@ -962,44 +907,29 @@
         "path": "packages/ledger/README.md"
       },
       {
-        "commits": 4,
-        "lines": 8,
+        "commits": 5,
+        "lines": 12,
         "path": "packages/ledger/package.json"
       },
       {
         "commits": 2,
-        "lines": 90,
-        "path": "packages/ledger/src/balance-calculator.ts"
-      },
-      {
-        "commits": 5,
-        "lines": 8,
+        "lines": 4,
         "path": "packages/ledger/src/index.ts"
       },
       {
-        "commits": 5,
-        "lines": 212,
+        "commits": 2,
+        "lines": 54,
         "path": "packages/ledger/src/ledger.ts"
       },
       {
-        "commits": 4,
-        "lines": 42,
+        "commits": 2,
+        "lines": 6,
         "path": "packages/ledger/src/types.ts"
       },
       {
         "commits": 2,
-        "lines": 120,
-        "path": "packages/ledger/tests/balance-calculator.test.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 140,
+        "lines": 66,
         "path": "packages/ledger/tests/ledger.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 306,
-        "path": "packages/ledger/tests/telemetry.test.ts"
       },
       {
         "commits": 3,
@@ -1017,8 +947,8 @@
         "path": "packages/node/package.json"
       },
       {
-        "commits": 8,
-        "lines": 296,
+        "commits": 5,
+        "lines": 230,
         "path": "packages/node/src/app.ts"
       },
       {
@@ -1027,8 +957,8 @@
         "path": "packages/node/src/config.ts"
       },
       {
-        "commits": 8,
-        "lines": 410,
+        "commits": 6,
+        "lines": 404,
         "path": "packages/node/src/main.ts"
       },
       {
@@ -1037,24 +967,14 @@
         "path": "packages/node/src/middleware/auth.ts"
       },
       {
-        "commits": 6,
-        "lines": 758,
+        "commits": 3,
+        "lines": 238,
         "path": "packages/node/src/middleware/error-handler.ts"
       },
       {
         "commits": 2,
-        "lines": 2,
-        "path": "packages/node/src/middleware/etag.ts"
-      },
-      {
-        "commits": 5,
-        "lines": 304,
+        "lines": 220,
         "path": "packages/node/src/middleware/idempotency.ts"
-      },
-      {
-        "commits": 3,
-        "lines": 90,
-        "path": "packages/node/src/middleware/metrics.ts"
       },
       {
         "commits": 2,
@@ -1062,24 +982,14 @@
         "path": "packages/node/src/middleware/public-rate-limit.ts"
       },
       {
-        "commits": 4,
-        "lines": 256,
+        "commits": 2,
+        "lines": 210,
         "path": "packages/node/src/middleware/rate-limit.ts"
       },
       {
         "commits": 2,
         "lines": 4,
         "path": "packages/node/src/middleware/tenant.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 18,
-        "path": "packages/node/src/middleware/validate.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 314,
-        "path": "packages/node/src/observability/telemetry-bridge.ts"
       },
       {
         "commits": 2,
@@ -1092,8 +1002,8 @@
         "path": "packages/node/src/routes/governance.ts"
       },
       {
-        "commits": 5,
-        "lines": 254,
+        "commits": 3,
+        "lines": 78,
         "path": "packages/node/src/routes/health.ts"
       },
       {
@@ -1102,18 +1012,13 @@
         "path": "packages/node/src/routes/openapi.ts"
       },
       {
-        "commits": 3,
-        "lines": 56,
+        "commits": 1,
+        "lines": 2,
         "path": "packages/node/src/routes/proofs.ts"
       },
       {
-        "commits": 2,
-        "lines": 14,
-        "path": "packages/node/src/routes/public-openapi.ts"
-      },
-      {
-        "commits": 5,
-        "lines": 232,
+        "commits": 3,
+        "lines": 192,
         "path": "packages/node/src/routes/public-verify.ts"
       },
       {
@@ -1127,8 +1032,8 @@
         "path": "packages/node/src/routes/vault-budgets.ts"
       },
       {
-        "commits": 8,
-        "lines": 2002,
+        "commits": 6,
+        "lines": 1914,
         "path": "packages/node/src/services/attestia-service.ts"
       },
       {
@@ -1163,18 +1068,8 @@
       },
       {
         "commits": 2,
-        "lines": 44,
-        "path": "packages/node/src/types/error.ts"
-      },
-      {
-        "commits": 2,
         "lines": 98,
         "path": "packages/node/tests/app-lifecycle.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 68,
-        "path": "packages/node/tests/attestation.test.ts"
       },
       {
         "commits": 2,
@@ -1197,13 +1092,13 @@
         "path": "packages/node/tests/export.test.ts"
       },
       {
-        "commits": 5,
-        "lines": 242,
+        "commits": 3,
+        "lines": 152,
         "path": "packages/node/tests/health-deep.test.ts"
       },
       {
-        "commits": 4,
-        "lines": 252,
+        "commits": 2,
+        "lines": 32,
         "path": "packages/node/tests/health.test.ts"
       },
       {
@@ -1222,23 +1117,13 @@
         "path": "packages/node/tests/middleware/auth-timing.test.ts"
       },
       {
-        "commits": 5,
-        "lines": 424,
+        "commits": 2,
+        "lines": 186,
         "path": "packages/node/tests/middleware/error-handler.test.ts"
       },
       {
         "commits": 2,
-        "lines": 306,
-        "path": "packages/node/tests/middleware/idempotency.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 176,
-        "path": "packages/node/tests/middleware/metrics.test.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 348,
+        "lines": 214,
         "path": "packages/node/tests/middleware/rate-limit.test.ts"
       },
       {
@@ -1263,18 +1148,8 @@
       },
       {
         "commits": 2,
-        "lines": 46,
-        "path": "packages/node/tests/routes/public-openapi.test.ts"
-      },
-      {
-        "commits": 2,
         "lines": 422,
         "path": "packages/node/tests/routes/public-verify-security.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 158,
-        "path": "packages/node/tests/routes/public-verify.test.ts"
       },
       {
         "commits": 3,
@@ -1302,49 +1177,24 @@
         "path": "packages/proof/README.md"
       },
       {
-        "commits": 6,
-        "lines": 10,
+        "commits": 7,
+        "lines": 14,
         "path": "packages/proof/package.json"
-      },
-      {
-        "commits": 5,
-        "lines": 756,
-        "path": "packages/proof/src/attestation-proof.ts"
-      },
-      {
-        "commits": 5,
-        "lines": 20,
-        "path": "packages/proof/src/index.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 240,
-        "path": "packages/proof/src/merkle-tree.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 312,
-        "path": "packages/proof/tests/attestation-forgery.test.ts"
       },
       {
         "commits": 2,
         "lines": 330,
-        "path": "packages/proof/tests/attestation-proof-detailed.test.ts"
+        "path": "packages/proof/src/attestation-proof.ts"
       },
       {
         "commits": 2,
-        "lines": 90,
-        "path": "packages/proof/tests/attestation-proof.test.ts"
+        "lines": 6,
+        "path": "packages/proof/src/index.ts"
       },
       {
         "commits": 2,
-        "lines": 160,
-        "path": "packages/proof/tests/coverage-edges.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 202,
-        "path": "packages/proof/tests/merkle-domain-separation.test.ts"
+        "lines": 100,
+        "path": "packages/proof/src/merkle-tree.ts"
       },
       {
         "commits": 2,
@@ -1352,8 +1202,8 @@
         "path": "packages/proof/tests/merkle-odd-leaf-forgery.test.ts"
       },
       {
-        "commits": 4,
-        "lines": 146,
+        "commits": 2,
+        "lines": 26,
         "path": "packages/proof/tests/merkle-tree.test.ts"
       },
       {
@@ -1367,14 +1217,9 @@
         "path": "packages/reconciler/README.md"
       },
       {
-        "commits": 1,
-        "lines": 2,
-        "path": "packages/reconciler/package.json"
-      },
-      {
         "commits": 2,
-        "lines": 44,
-        "path": "packages/reconciler/src/attestor.ts"
+        "lines": 6,
+        "path": "packages/reconciler/package.json"
       },
       {
         "commits": 2,
@@ -1383,38 +1228,28 @@
       },
       {
         "commits": 2,
-        "lines": 214,
-        "path": "packages/reconciler/src/discrepancy.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 20,
+        "lines": 4,
         "path": "packages/reconciler/src/index.ts"
       },
       {
-        "commits": 5,
-        "lines": 194,
+        "commits": 2,
+        "lines": 58,
         "path": "packages/reconciler/src/intent-chain-matcher.ts"
       },
       {
-        "commits": 5,
-        "lines": 286,
+        "commits": 2,
+        "lines": 162,
         "path": "packages/reconciler/src/intent-ledger-matcher.ts"
       },
       {
-        "commits": 4,
-        "lines": 156,
+        "commits": 2,
+        "lines": 58,
         "path": "packages/reconciler/src/ledger-chain-matcher.ts"
       },
       {
-        "commits": 4,
-        "lines": 196,
-        "path": "packages/reconciler/src/reconciler.ts"
-      },
-      {
         "commits": 2,
-        "lines": 54,
-        "path": "packages/reconciler/src/types.ts"
+        "lines": 84,
+        "path": "packages/reconciler/src/reconciler.ts"
       },
       {
         "commits": 2,
@@ -1422,13 +1257,13 @@
         "path": "packages/reconciler/tests/cross-chain-extensibility.test.ts"
       },
       {
-        "commits": 4,
-        "lines": 388,
+        "commits": 2,
+        "lines": 174,
         "path": "packages/reconciler/tests/intent-chain-matcher.test.ts"
       },
       {
-        "commits": 4,
-        "lines": 452,
+        "commits": 2,
+        "lines": 326,
         "path": "packages/reconciler/tests/intent-ledger-matcher.test.ts"
       },
       {
@@ -1437,49 +1272,24 @@
         "path": "packages/reconciler/tests/ledger-chain-matcher.test.ts"
       },
       {
-        "commits": 2,
-        "lines": 236,
-        "path": "packages/reconciler/tests/observability.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 190,
-        "path": "packages/reconciler/tests/reconciler.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 662,
-        "path": "packages/reconciler/tests/structured-discrepancies.test.ts"
-      },
-      {
         "commits": 1,
         "lines": 2,
         "path": "packages/registrum/README.md"
       },
       {
-        "commits": 6,
-        "lines": 10,
+        "commits": 5,
+        "lines": 12,
         "path": "packages/registrum/package.json"
       },
       {
-        "commits": 4,
-        "lines": 308,
+        "commits": 2,
+        "lines": 192,
         "path": "packages/registrum/src/attestation/generator.ts"
       },
       {
-        "commits": 4,
-        "lines": 8,
-        "path": "packages/registrum/src/attestation/index.ts"
-      },
-      {
         "commits": 2,
-        "lines": 56,
-        "path": "packages/registrum/src/cli/attest.ts"
-      },
-      {
-        "commits": 3,
-        "lines": 28,
-        "path": "packages/registrum/src/index.ts"
+        "lines": 2,
+        "path": "packages/registrum/src/attestation/index.ts"
       },
       {
         "commits": 2,
@@ -1487,19 +1297,14 @@
         "path": "packages/registrum/src/persistence/index.ts"
       },
       {
-        "commits": 5,
-        "lines": 370,
+        "commits": 2,
+        "lines": 276,
         "path": "packages/registrum/src/persistence/rehydrator.ts"
       },
       {
-        "commits": 5,
-        "lines": 454,
-        "path": "packages/registrum/src/persistence/snapshot.ts"
-      },
-      {
         "commits": 2,
-        "lines": 24,
-        "path": "packages/registrum/src/registry/errors.ts"
+        "lines": 210,
+        "path": "packages/registrum/src/persistence/snapshot.ts"
       },
       {
         "commits": 2,
@@ -1508,38 +1313,13 @@
       },
       {
         "commits": 2,
-        "lines": 90,
-        "path": "packages/registrum/src/registry/predicate/evaluator.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 12,
-        "path": "packages/registrum/src/registry/predicate/parser.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 14,
-        "path": "packages/registrum/src/registry/predicate/validator.ts"
-      },
-      {
-        "commits": 5,
-        "lines": 346,
+        "lines": 96,
         "path": "packages/registrum/src/registry/registry-driven-registrar.ts"
       },
       {
-        "commits": 5,
-        "lines": 2002,
+        "commits": 2,
+        "lines": 60,
         "path": "packages/registrum/src/structural-registrar.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 84,
-        "path": "packages/registrum/src/types.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 440,
-        "path": "packages/registrum/src/violation-detail.ts"
       },
       {
         "commits": 2,
@@ -1547,44 +1327,19 @@
         "path": "packages/registrum/tests/attestation/generator.test.ts"
       },
       {
-        "commits": 4,
-        "lines": 566,
+        "commits": 2,
+        "lines": 18,
         "path": "packages/registrum/tests/dual-witness.test.ts"
       },
       {
-        "commits": 2,
-        "lines": 558,
-        "path": "packages/registrum/tests/error-ux.test.ts"
+        "commits": 1,
+        "lines": 254,
+        "path": "packages/registrum/tests/helpers-and-validation.test.ts"
       },
       {
         "commits": 2,
-        "lines": 514,
-        "path": "packages/registrum/tests/observability.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 402,
-        "path": "packages/registrum/tests/persistence/dual-persistence.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 136,
-        "path": "packages/registrum/tests/persistence/rehydrator.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 14,
-        "path": "packages/registrum/tests/persistence/serializer.test.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 326,
+        "lines": 16,
         "path": "packages/registrum/tests/persistence/snapshot.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 222,
-        "path": "packages/registrum/tests/property.test.ts"
       },
       {
         "commits": 2,
@@ -1597,8 +1352,8 @@
         "path": "packages/sdk/README.md"
       },
       {
-        "commits": 4,
-        "lines": 8,
+        "commits": 5,
+        "lines": 12,
         "path": "packages/sdk/package.json"
       },
       {
@@ -1607,8 +1362,8 @@
         "path": "packages/sdk/src/client.ts"
       },
       {
-        "commits": 5,
-        "lines": 268,
+        "commits": 2,
+        "lines": 188,
         "path": "packages/sdk/src/http-client.ts"
       },
       {
@@ -1617,18 +1372,13 @@
         "path": "packages/sdk/src/index.ts"
       },
       {
-        "commits": 3,
-        "lines": 104,
-        "path": "packages/sdk/src/types.ts"
-      },
-      {
         "commits": 2,
         "lines": 1382,
         "path": "packages/sdk/tests/extended-namespaces.test.ts"
       },
       {
-        "commits": 5,
-        "lines": 578,
+        "commits": 3,
+        "lines": 357,
         "path": "packages/sdk/tests/http-client.test.ts"
       },
       {
@@ -1637,18 +1387,18 @@
         "path": "packages/treasury/README.md"
       },
       {
-        "commits": 1,
-        "lines": 2,
+        "commits": 2,
+        "lines": 6,
         "path": "packages/treasury/package.json"
       },
       {
-        "commits": 6,
-        "lines": 532,
+        "commits": 3,
+        "lines": 410,
         "path": "packages/treasury/src/distribution.ts"
       },
       {
-        "commits": 5,
-        "lines": 168,
+        "commits": 2,
+        "lines": 40,
         "path": "packages/treasury/src/funding.ts"
       },
       {
@@ -1657,13 +1407,13 @@
         "path": "packages/treasury/src/index.ts"
       },
       {
-        "commits": 5,
-        "lines": 274,
+        "commits": 3,
+        "lines": 226,
         "path": "packages/treasury/src/payroll.ts"
       },
       {
-        "commits": 4,
-        "lines": 162,
+        "commits": 2,
+        "lines": 120,
         "path": "packages/treasury/src/treasury.ts"
       },
       {
@@ -1672,18 +1422,13 @@
         "path": "packages/treasury/src/types.ts"
       },
       {
-        "commits": 4,
-        "lines": 444,
+        "commits": 2,
+        "lines": 178,
         "path": "packages/treasury/tests/distribution.test.ts"
       },
       {
         "commits": 2,
-        "lines": 84,
-        "path": "packages/treasury/tests/funding.test.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 238,
+        "lines": 6,
         "path": "packages/treasury/tests/observability.test.ts"
       },
       {
@@ -1702,8 +1447,8 @@
         "path": "packages/types/README.md"
       },
       {
-        "commits": 4,
-        "lines": 8,
+        "commits": 5,
+        "lines": 12,
         "path": "packages/types/package.json"
       },
       {
@@ -1712,34 +1457,14 @@
         "path": "packages/types/src/event.ts"
       },
       {
-        "commits": 2,
-        "lines": 32,
-        "path": "packages/types/src/financial.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 122,
+        "commits": 1,
+        "lines": 2,
         "path": "packages/types/src/guards.ts"
       },
       {
-        "commits": 2,
-        "lines": 18,
-        "path": "packages/types/src/index.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 132,
-        "path": "packages/types/src/observability.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 162,
+        "commits": 1,
+        "lines": 2,
         "path": "packages/types/tests/guards.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 106,
-        "path": "packages/types/tests/observability.test.ts"
       },
       {
         "commits": 1,
@@ -1747,13 +1472,13 @@
         "path": "packages/vault/README.md"
       },
       {
-        "commits": 1,
-        "lines": 2,
+        "commits": 2,
+        "lines": 6,
         "path": "packages/vault/package.json"
       },
       {
-        "commits": 5,
-        "lines": 300,
+        "commits": 2,
+        "lines": 172,
         "path": "packages/vault/src/budget.ts"
       },
       {
@@ -1762,8 +1487,8 @@
         "path": "packages/vault/src/index.ts"
       },
       {
-        "commits": 4,
-        "lines": 210,
+        "commits": 2,
+        "lines": 104,
         "path": "packages/vault/src/intent-manager.ts"
       },
       {
@@ -1777,19 +1502,9 @@
         "path": "packages/vault/src/types.ts"
       },
       {
-        "commits": 4,
-        "lines": 238,
+        "commits": 2,
+        "lines": 200,
         "path": "packages/vault/src/vault.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 80,
-        "path": "packages/vault/tests/budget.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 224,
-        "path": "packages/vault/tests/observability.test.ts"
       },
       {
         "commits": 2,
@@ -1802,24 +1517,9 @@
         "path": "packages/verify/README.md"
       },
       {
-        "commits": 1,
-        "lines": 2,
+        "commits": 2,
+        "lines": 6,
         "path": "packages/verify/package.json"
-      },
-      {
-        "commits": 2,
-        "lines": 270,
-        "path": "packages/verify/src/compliance/evidence-generator.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 2,
-        "path": "packages/verify/src/compliance/index.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 62,
-        "path": "packages/verify/src/compliance/types.ts"
       },
       {
         "commits": 3,
@@ -1827,8 +1527,8 @@
         "path": "packages/verify/src/cross-chain-invariants.ts"
       },
       {
-        "commits": 4,
-        "lines": 22,
+        "commits": 2,
+        "lines": 10,
         "path": "packages/verify/src/index.ts"
       },
       {
@@ -1837,44 +1537,19 @@
         "path": "packages/verify/src/multi-chain-replay.ts"
       },
       {
-        "commits": 2,
-        "lines": 428,
-        "path": "packages/verify/src/report-formatter.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 56,
-        "path": "packages/verify/src/sla/sla-engine.ts"
-      },
-      {
-        "commits": 6,
-        "lines": 88,
+        "commits": 3,
+        "lines": 48,
         "path": "packages/verify/src/types.ts"
       },
       {
-        "commits": 5,
-        "lines": 342,
+        "commits": 3,
+        "lines": 308,
         "path": "packages/verify/src/verification-consensus.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 122,
-        "path": "packages/verify/src/verifier-node.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 232,
-        "path": "packages/verify/tests/compliance/architectural-evidence.test.ts"
       },
       {
         "commits": 2,
         "lines": 266,
         "path": "packages/verify/tests/consensus-distinct-identity.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 160,
-        "path": "packages/verify/tests/consensus-weak-quorum.test.ts"
       },
       {
         "commits": 2,
@@ -1887,43 +1562,28 @@
         "path": "packages/verify/tests/observability-and-degradation.test.ts"
       },
       {
-        "commits": 2,
-        "lines": 382,
-        "path": "packages/verify/tests/report-formatter.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 134,
-        "path": "packages/verify/tests/sla/sla-non-finite.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 348,
-        "path": "packages/verify/tests/verifier-telemetry.test.ts"
-      },
-      {
         "commits": 1,
         "lines": 2,
         "path": "packages/witness/README.md"
       },
       {
-        "commits": 3,
-        "lines": 4,
+        "commits": 2,
+        "lines": 6,
         "path": "packages/witness/package.json"
       },
       {
-        "commits": 4,
-        "lines": 98,
+        "commits": 2,
+        "lines": 38,
         "path": "packages/witness/src/governance/governance-store.ts"
       },
       {
-        "commits": 4,
-        "lines": 26,
+        "commits": 2,
+        "lines": 4,
         "path": "packages/witness/src/governance/index.ts"
       },
       {
-        "commits": 6,
-        "lines": 586,
+        "commits": 3,
+        "lines": 186,
         "path": "packages/witness/src/governance/multisig-submitter.ts"
       },
       {
@@ -1933,22 +1593,12 @@
       },
       {
         "commits": 2,
-        "lines": 154,
-        "path": "packages/witness/src/governance/registrum-bridge.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 478,
+        "lines": 116,
         "path": "packages/witness/src/governance/signing.ts"
       },
       {
         "commits": 2,
-        "lines": 22,
-        "path": "packages/witness/src/governance/types.ts"
-      },
-      {
-        "commits": 4,
-        "lines": 20,
+        "lines": 8,
         "path": "packages/witness/src/index.ts"
       },
       {
@@ -1957,18 +1607,18 @@
         "path": "packages/witness/src/retry.ts"
       },
       {
-        "commits": 5,
-        "lines": 382,
+        "commits": 2,
+        "lines": 152,
         "path": "packages/witness/src/submitter.ts"
       },
       {
-        "commits": 4,
-        "lines": 306,
+        "commits": 2,
+        "lines": 94,
         "path": "packages/witness/src/telemetry.ts"
       },
       {
-        "commits": 4,
-        "lines": 62,
+        "commits": 2,
+        "lines": 34,
         "path": "packages/witness/src/types.ts"
       },
       {
@@ -1977,18 +1627,18 @@
         "path": "packages/witness/tests/governance/multisig-idempotency-hash.test.ts"
       },
       {
-        "commits": 4,
-        "lines": 560,
+        "commits": 2,
+        "lines": 34,
         "path": "packages/witness/tests/governance/multisig-submitter-security.test.ts"
       },
       {
-        "commits": 4,
-        "lines": 170,
+        "commits": 2,
+        "lines": 14,
         "path": "packages/witness/tests/governance/multisig-submitter.test.ts"
       },
       {
-        "commits": 5,
-        "lines": 318,
+        "commits": 3,
+        "lines": 146,
         "path": "packages/witness/tests/governance/multisig-witness.test.ts"
       },
       {
@@ -1998,23 +1648,8 @@
       },
       {
         "commits": 2,
-        "lines": 460,
-        "path": "packages/witness/tests/governance/signature-verification.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 280,
-        "path": "packages/witness/tests/submitter-idempotency.test.ts"
-      },
-      {
-        "commits": 2,
         "lines": 450,
         "path": "packages/witness/tests/submitter-resilience.test.ts"
-      },
-      {
-        "commits": 2,
-        "lines": 524,
-        "path": "packages/witness/tests/submitter-telemetry.test.ts"
       },
       {
         "commits": 2,
@@ -2022,28 +1657,23 @@
         "path": "packages/witness/tests/timeout.test.ts"
       },
       {
-        "commits": 14,
-        "lines": 3486,
+        "commits": 12,
+        "lines": 4125,
         "path": "pnpm-lock.yaml"
       },
       {
-        "commits": 2,
-        "lines": 18,
+        "commits": 1,
+        "lines": 12,
         "path": "pnpm-workspace.yaml"
       },
       {
-        "commits": 2,
-        "lines": 310,
-        "path": "scripts/status.js"
-      },
-      {
-        "commits": 7,
-        "lines": 60,
+        "commits": 3,
+        "lines": 8,
         "path": "site/astro.config.mjs"
       },
       {
-        "commits": 4,
-        "lines": 12114,
+        "commits": 5,
+        "lines": 14405,
         "path": "site/package-lock.json"
       },
       {
@@ -2053,32 +1683,22 @@
       },
       {
         "commits": 2,
-        "lines": 40,
-        "path": "site/public/favicon.svg"
-      },
-      {
-        "commits": 2,
-        "lines": 0,
-        "path": "site/public/og-image.png"
-      },
-      {
-        "commits": 2,
         "lines": 11,
         "path": "site/src/content/docs/handbook/architecture.md"
       },
       {
-        "commits": 6,
-        "lines": 30,
+        "commits": 4,
+        "lines": 22,
         "path": "site/src/content/docs/handbook/beginners.md"
       },
       {
-        "commits": 5,
-        "lines": 36,
+        "commits": 3,
+        "lines": 28,
         "path": "site/src/content/docs/handbook/getting-started.md"
       },
       {
-        "commits": 7,
-        "lines": 42,
+        "commits": 5,
+        "lines": 38,
         "path": "site/src/content/docs/handbook/index.md"
       },
       {
@@ -2087,8 +1707,8 @@
         "path": "site/src/content/docs/handbook/principles.md"
       },
       {
-        "commits": 6,
-        "lines": 93,
+        "commits": 4,
+        "lines": 37,
         "path": "site/src/content/docs/handbook/reference.md"
       },
       {
@@ -2097,13 +1717,8 @@
         "path": "site/src/content/docs/handbook/whats-new.md"
       },
       {
-        "commits": 2,
-        "lines": 34,
-        "path": "site/src/pages/index.astro"
-      },
-      {
-        "commits": 7,
-        "lines": 176,
+        "commits": 4,
+        "lines": 88,
         "path": "site/src/site-config.ts"
       },
       {
@@ -2117,66 +1732,81 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-11-11T22:08:17.268Z",
+  "generatedAt": "2026-12-05T20:43:51.471Z",
   "generatedFrom": {
-    "commit": "57d57458dd8b12988fc8ebd268365dc49766483e"
+    "commit": "e1927a7564831fe090f61f3e1ddf7ff5f392d9cb"
+  },
+  "packageImports": {
+    "filesWithLeftOutImports": 0,
+    "importSitesNotPackageNames": 0,
+    "importSitesPackageInternal": 0,
+    "importSitesResolvedInRepository": 0,
+    "namesLeftOut": {},
+    "namesLeftOutOmitted": 0
   },
   "pairs": [
     {
       "a": "CHANGELOG.md",
       "b": "package.json",
-      "either": 15,
+      "either": 16,
       "shared": 10,
-      "strength": 0.666667
+      "strength": 0.625
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "package.json",
       "b": "packages/attestia/package.json",
-      "either": 15,
-      "shared": 10,
-      "strength": 0.666667
+      "either": 16,
+      "shared": 12,
+      "strength": 0.75
+    },
+    {
+      "a": "packages/node/package.json",
+      "b": "pnpm-lock.yaml",
+      "either": 10,
+      "shared": 5,
+      "strength": 0.5
     }
   ],
   "parameters": {
@@ -2189,8 +1819,8 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-10-25T03:35:07-04:00",
-    "inScopeFiles": 603,
+    "headDate": "2026-12-05T15:41:54-05:00",
+    "inScopeFiles": 604,
     "pinnedStart": null,
     "priorFloor": "fallen",
     "qualifyingCommits": 45,
@@ -2198,7 +1828,7 @@
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-04-28T07:35:07.000Z",
+    "since": "2026-06-08T20:41:54.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",
