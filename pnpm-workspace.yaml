@@ -26,3 +26,12 @@ overrides:
   "vite@<6.4.4": "^6.4.6"
   "tinypool@<2.1.2": "^2.2.0"
   "glob@<14.0.6": "^14.0.6"
+  # esbuild dev-server advisory GHSA-g7r4-m6w7-qqqr (arbitrary file read via the
+  # `esbuild serve` dev server on Windows) covers >=0.27.3 <0.28.1. The only copy
+  # in that range is tsup's bundler esbuild (0.27.7, in packages/attestia) — and
+  # it is build-only, the esbuild dev server is never started here. vite/vitest
+  # pull esbuild 0.25.12, which is BELOW the advisory range and unaffected, so the
+  # override is scoped to the vulnerable range only and leaves 0.25.12 untouched.
+  # tsup 8.5 declares esbuild ^0.27.0 but bundles cleanly on the patched 0.28.1+
+  # line (verified by the full build + typecheck + test + coverage run).
+  "esbuild@>=0.27.3 <0.28.1": "^0.28.1"

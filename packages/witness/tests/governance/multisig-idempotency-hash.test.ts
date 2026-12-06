@@ -74,14 +74,14 @@ vi.mock("xrpl", async () => {
   const actual = await vi.importActual<typeof import("xrpl")>("xrpl");
   return {
     ...actual,
-    Client: vi.fn().mockImplementation(() => ({
+    Client: vi.fn().mockImplementation(function () { return {
       connect: mockConnect,
       disconnect: mockDisconnect,
       isConnected: mockIsConnected,
       autofill: mockAutofill,
       submitAndWait: mockSubmitAndWait,
       request: mockRequest,
-    })),
+    }; }),
     Wallet: {
       ...actual.Wallet,
       fromSeed: vi.fn().mockImplementation((seed: string) => {
