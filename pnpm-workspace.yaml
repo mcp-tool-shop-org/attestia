@@ -2,18 +2,27 @@ packages:
   - "packages/*"
 
 # Security-advisory overrides (pnpm 10.x reads these from pnpm-workspace.yaml,
-# not package.json). bn.js/ws patch moderate advisories on the Solana read path;
-# minimatch/rollup patch dev-tooling advisories; vite patches the launch-editor /
-# dev-server advisories pulled transitively by vitest 3. tinypool is forced to the
-# patched 2.1.2+ line: vitest 3 requests tinypool ^1.1.1, but the published advisory
-# ranges (GHSA-5gmw-xhrv-c9v3 "<=2.1.0", GHSA-85c8-ppgw-ccpr "<2.1.2") match the
-# whole 1.x line too, so audit flags 1.1.1 as critical. 2.x is API-compatible with
-# the Tinypool surface vitest 3 uses (verified by the full test run) and satisfies
-# its Node engine (^20 || >=22).
+# not package.json). bn.js/ws patch moderate advisories on the Solana read path.
+# rollup/vite patch dev-tooling advisories pulled transitively by vitest. tinypool
+# is forced to the patched 2.1.2+ line: vitest 3 requests tinypool ^1.1.1, but the
+# published advisory ranges (GHSA-5gmw-xhrv-c9v3 "<=2.1.0", GHSA-85c8-ppgw-ccpr
+# "<2.1.2") match the whole 1.x line too, so audit flags 1.1.1 as critical; 2.x is
+# API-compatible with the Tinypool surface vitest 3 uses and satisfies its Node
+# engine (^20 || >=22). minimatch is forced to the patched 11.0.8+ line, clearing
+# GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 across every consumer that pulled a
+# vulnerable copy: @vitest/coverage-v8 > test-exclude (direct) and > glob, plus
+# @microsoft/api-extractor (which pins minimatch 10.2.3). glob is forced to the
+# patched 14.0.6+ line (GHSA-3g3m-2fjr-6pw4, GHSA-c6wh-w8c3-cv3g); its only puller
+# is @vitest/coverage-v8 > test-exclude, whose flat glob/globSync surface is
+# unchanged from 10.x through 14.x (verified by the full test + coverage run). All
+# of these satisfy the Node matrix (22, 24): minimatch 11 / glob 14 engine is
+# 20 || >=22. The @hono/node-server prod advisory (GHSA-rmxm-3fg6-px4f) is fixed by
+# bumping that direct dependency to ^2.1.3 in packages/node, not by an override.
 overrides:
-  "minimatch@<3.1.4": "^3.1.4"
+  "minimatch@<11.0.8": "^11.0.8"
   "rollup@<4.59.0": "^4.59.0"
   "bn.js": "5.2.3"
   "ws": "^8.23.0"
   "vite@<6.4.4": "^6.4.6"
   "tinypool@<2.1.2": "^2.2.0"
+  "glob@<14.0.6": "^14.0.6"
