@@ -6,6 +6,12 @@ All notable changes to Attestia, organized by development phase.
 
 ## [Unreleased]
 
+## [2.1.5] - 2026-12-06
+
+### Changed
+- Upgraded Vitest and `@vitest/coverage-v8` to `^4.1.12` across workspace packages and cleared esbuild advisory ([#46](https://github.com/mcp-tool-shop-org/attestia/pull/46)).
+- Upgraded `@hono/node-server` to `^2.1.3`, added glob/minimatch overrides, added `workflow_dispatch` fallback, and pinned Atlas 1.28.0.
+
 ## [2.1.4] - 2026-12-01
 
 - fix(deps): resolve 27 pnpm audit advisories incl. critical cross-spawn and hono (#39)
