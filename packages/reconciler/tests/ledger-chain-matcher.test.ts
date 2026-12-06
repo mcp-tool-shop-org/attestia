@@ -289,5 +289,130 @@ describe("LedgerChainMatcher", () => {
       expect(results).toHaveLength(1);
       expect(results[0]!.status).toBe("matched");
     });
+
+    it("reports a cross-decimal amount mismatch", () => {
+      const entries: ReconcilableLedgerEntry[] = [
+        {
+          id: "entry-xdec-bad",
+          accountId: "acct-1",
+          type: "debit",
+          money: { amount: "1.000000", currency: "TOKEN", decimals: 6 },
+          timestamp: "2024-01-01T00:00:00Z",
+          txHash: "0xdecbad",
+          correlationId: "corr-decbad",
+        },
+      ];
+      const events: ReconcilableChainEvent[] = [
+        {
+          chainId: "eth:1",
+          txHash: "0xdecbad",
+          from: "0xsender",
+          to: "0xreceiver",
+          amount: "2000000000000000000", // 2 TOKEN at 18 dec — ledger holds 1
+          decimals: 18,
+          symbol: "TOKEN",
+          timestamp: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      const results = matcher.match(entries, events);
+      expect(results).toHaveLength(1);
+      expect(results[0]!.status).toBe("amount-mismatch");
+      expect(results[0]!.discrepancies[0]).toMatch(/cross-decimal/i);
+      expect(results[0]!.structuredDiscrepancies[0]!.code).toBe("AMOUNT_MISMATCH");
+    });
+  });
+
+  describe("matchMultiChain (settlement-artifact dedup)", () => {
+    it("removes the L1 settlement artifact and matches the surviving L2 event", () => {
+      // The same amount/symbol/addresses appear on an L2 (Arbitrum) and its L1
+      // settlement chain (Ethereum). The L1 event is a settlement artifact and
+      // must be excluded before matching, leaving a single clean L2 match.
+      const entries: ReconcilableLedgerEntry[] = [
+        {
+          id: "entry-l2",
+          accountId: "acct-1",
+          type: "debit",
+          money: usdc("1.000000"),
+          timestamp: "2024-01-01T00:00:00Z",
+          txHash: "0xL2tx",
+          correlationId: "corr-l2",
+        },
+      ];
+      const events: ReconcilableChainEvent[] = [
+        {
+          chainId: "eip155:42161", // Arbitrum One (L2, originating event)
+          txHash: "0xL2tx",
+          from: "0xsender",
+          to: "0xreceiver",
+          amount: "1000000",
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:00Z",
+        },
+        {
+          chainId: "eip155:1", // Ethereum (L1 settlement artifact)
+          txHash: "0xL1settlement",
+          from: "0xsender",
+          to: "0xreceiver",
+          amount: "1000000",
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:05Z",
+        },
+      ];
+
+      const { matches, removedSettlementArtifacts } = matcher.matchMultiChain(
+        entries,
+        events,
+      );
+
+      // The L1 settlement artifact is removed...
+      expect(removedSettlementArtifacts).toHaveLength(1);
+      expect(removedSettlementArtifacts[0]!.chainId).toBe("eip155:1");
+      expect(removedSettlementArtifacts[0]!.txHash).toBe("0xL1settlement");
+
+      // ...and the surviving L2 event matches the ledger entry cleanly, with no
+      // spurious "missing-ledger" orphan standing in for the removed artifact.
+      expect(matches).toHaveLength(1);
+      expect(matches[0]!.status).toBe("matched");
+      expect(matches[0]!.txHash).toBe("0xL2tx");
+      expect(matches.some((m) => m.status === "missing-ledger")).toBe(false);
+    });
+
+    it("keeps every event when no settlement pair is present", () => {
+      const entries: ReconcilableLedgerEntry[] = [
+        {
+          id: "entry-solo",
+          accountId: "acct-1",
+          type: "debit",
+          money: usdc("2.000000"),
+          timestamp: "2024-01-01T00:00:00Z",
+          txHash: "0xsolo",
+          correlationId: "corr-solo",
+        },
+      ];
+      const events: ReconcilableChainEvent[] = [
+        {
+          chainId: "eip155:137", // Polygon — not a settlement pair with Ethereum
+          txHash: "0xsolo",
+          from: "0xsender",
+          to: "0xreceiver",
+          amount: "2000000",
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      const { matches, removedSettlementArtifacts } = matcher.matchMultiChain(
+        entries,
+        events,
+      );
+
+      expect(removedSettlementArtifacts).toHaveLength(0);
+      expect(matches).toHaveLength(1);
+      expect(matches[0]!.status).toBe("matched");
+    });
   });
 });

@@ -28,13 +28,13 @@ vi.mock("@solana/web3.js", async () => {
   const actual = await vi.importActual("@solana/web3.js");
   return {
     ...actual,
-    Connection: vi.fn(() => ({
+    Connection: vi.fn(function () { return {
       getSlot: mockGetSlot,
       getBalance: mockGetBalance,
       getParsedTokenAccountsByOwner: mockGetParsedTokenAccountsByOwner,
       getSignaturesForAddress: mockGetSignaturesForAddress,
       getParsedTransactions: mockGetParsedTransactions,
-    })),
+    }; }),
   };
 });
 

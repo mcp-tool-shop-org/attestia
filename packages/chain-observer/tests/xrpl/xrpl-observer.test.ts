@@ -20,12 +20,17 @@ const mockRequest = vi.fn();
 const mockIsConnected = vi.fn().mockReturnValue(true);
 
 vi.mock("xrpl", () => ({
-  Client: vi.fn(() => ({
-    connect: mockConnect,
-    disconnect: mockDisconnect,
-    request: mockRequest,
-    isConnected: mockIsConnected,
-  })),
+  // Vitest 4 invokes a mock's implementation with `new` when the mock is
+  // constructed (`new Client(...)` in the observer). Arrow functions are not
+  // constructable, so the implementation must be a regular function.
+  Client: vi.fn(function () {
+    return {
+      connect: mockConnect,
+      disconnect: mockDisconnect,
+      request: mockRequest,
+      isConnected: mockIsConnected,
+    };
+  }),
 }));
 
 function createConfig(

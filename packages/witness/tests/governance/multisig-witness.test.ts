@@ -45,7 +45,7 @@ vi.mock("xrpl", async () => {
   const actual = await vi.importActual<typeof import("xrpl")>("xrpl");
   return {
     ...actual,
-    Client: vi.fn().mockImplementation(() => ({
+    Client: vi.fn().mockImplementation(function () { return {
       connect: mockConnect,
       disconnect: mockDisconnect,
       isConnected: mockIsConnected,
@@ -53,7 +53,7 @@ vi.mock("xrpl", async () => {
       submitAndWait: mockSubmitAndWait,
       // tx lookup: not found (pre-submit idempotency check misses by default).
       request: vi.fn().mockRejectedValue(new Error("txnNotFound")),
-    })),
+    }; }),
     Wallet: {
       ...actual.Wallet,
       fromSeed: vi.fn().mockImplementation((seed: string) => {

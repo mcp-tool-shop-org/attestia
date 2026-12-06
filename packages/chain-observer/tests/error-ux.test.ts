@@ -58,13 +58,13 @@ vi.mock("@solana/web3.js", async () => {
   const actual = await vi.importActual("@solana/web3.js");
   return {
     ...actual,
-    Connection: vi.fn(() => ({
+    Connection: vi.fn(function () { return {
       getSlot: solGetSlot,
       getBalance: solGetBalance,
       getParsedTokenAccountsByOwner: vi.fn().mockResolvedValue({ value: [] }),
       getSignaturesForAddress: vi.fn().mockResolvedValue([]),
       getParsedTransactions: vi.fn().mockResolvedValue([]),
-    })),
+    }; }),
   };
 });
 
@@ -72,12 +72,12 @@ const xrplRequest = vi.fn();
 const xrplIsConnected = vi.fn().mockReturnValue(true);
 
 vi.mock("xrpl", () => ({
-  Client: vi.fn(() => ({
+  Client: vi.fn(function () { return {
     connect: vi.fn().mockResolvedValue(undefined),
     disconnect: vi.fn().mockResolvedValue(undefined),
     request: xrplRequest,
     isConnected: xrplIsConnected,
-  })),
+  }; }),
 }));
 
 // =============================================================================
