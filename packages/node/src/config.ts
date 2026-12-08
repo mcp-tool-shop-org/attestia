@@ -122,7 +122,7 @@ export function parseApiKeys(raw: string): readonly ParsedApiKey[] {
 
     const [key, role, tenantId] = parts as [string, string, string];
 
-    if (key === "") {
+    if (key.trim() === "") {
       throw new Error("API key cannot be empty");
     }
     if (!VALID_ROLES.has(role)) {
@@ -130,7 +130,7 @@ export function parseApiKeys(raw: string): readonly ParsedApiKey[] {
         `Invalid role in API_KEYS entry ${position}. Must be: admin, operator, or viewer`,
       );
     }
-    if (tenantId === "") {
+    if (tenantId.trim() === "") {
       throw new Error("Tenant ID cannot be empty in API_KEYS");
     }
 

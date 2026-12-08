@@ -16,6 +16,15 @@ import { LedgerError } from "./types.js";
 
 // ─── Internal Helpers ────────────────────────────────────────────────────
 
+function assertValidDecimals(decimals: number): void {
+  if (typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0) {
+    throw new LedgerError(
+      "INVALID_AMOUNT",
+      `Decimals must be a non-negative integer, got: ${String(decimals)}`,
+    );
+  }
+}
+
 /**
  * Parse a decimal string amount into a bigint scaled by decimals.
  *
@@ -24,6 +33,7 @@ import { LedgerError } from "./types.js";
  * "-50.25" with decimals=2 → -5025n
  */
 export function parseAmount(amount: string, decimals: number): bigint {
+  assertValidDecimals(decimals);
   if (typeof amount !== "string" || amount.trim() === "") {
     throw new LedgerError("INVALID_AMOUNT", `Invalid amount: "${String(amount)}"`);
   }
@@ -65,6 +75,7 @@ export function parseAmount(amount: string, decimals: number): bigint {
  * -5025n with decimals=2 → "-50.25"
  */
 export function formatAmount(scaled: bigint, decimals: number): string {
+  assertValidDecimals(decimals);
   if (decimals === 0) {
     return scaled.toString();
   }

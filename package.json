@@ -31,6 +31,7 @@
   "packageManager": "pnpm@10.28.2",
   "devDependencies": {
     "@vitest/coverage-v8": "^4.1.12",
+    "fast-check": "^4.5.3",
     "typescript": "^5.4.0"
   }
 }

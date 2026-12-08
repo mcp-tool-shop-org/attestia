@@ -130,8 +130,8 @@ async function main(): Promise<void> {
   if (config.WITNESS_ENABLED) {
     logger.warn(
       {
-        witnessUrl: config.WITNESS_URL,
-        witnessAddress: config.WITNESS_ADDRESS,
+        witnessUrlConfigured: config.WITNESS_URL !== undefined,
+        witnessAddressConfigured: config.WITNESS_ADDRESS !== undefined,
       },
       "WITNESS_ENABLED=true but no witness is wired in this build — on-chain " +
         "witnessing is INACTIVE and attestia_witness_total will stay empty. " +
@@ -170,10 +170,7 @@ async function main(): Promise<void> {
     hostname: config.HOST,
   });
 
-  logger.info(
-    { port: config.PORT, host: config.HOST },
-    "Attestia node started",
-  );
+  logger.info("Attestia node started");
 
   // ─── Graceful shutdown (B-NODE-003) ─────────────────────────────────
   // Order matters: stop accepting/await draining connections, stop the store
