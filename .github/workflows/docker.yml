@@ -21,6 +21,8 @@ concurrency:
   group: docker-${{ github.ref }}
   cancel-in-progress: true
 
+permissions: {}
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -34,6 +36,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Log in to GHCR
         if: startsWith(github.ref, 'refs/tags/v')

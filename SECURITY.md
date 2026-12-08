@@ -2,7 +2,9 @@
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in Attestia, please report it responsibly.
+If you discover a security vulnerability in Attestia, please report it privately so we can assess and remediate it before public disclosure.
+
+**Preferred:** Open a [GitHub Security Advisory](https://github.com/mcp-tool-shop-org/attestia/security/advisories/new) (`https://github.com/mcp-tool-shop-org/attestia/security/advisories/new`).
 
 **Email:** security@attestia.dev
 
@@ -12,10 +14,11 @@ If you discover a security vulnerability in Attestia, please report it responsib
 - Potential impact assessment
 - Suggested fix (if any)
 
-**Response timeline:**
-- Acknowledgment within 48 hours
-- Initial assessment within 7 days
-- Fix timeline communicated within 14 days
+**Response timeline (SLAs):**
+- Initial acknowledgment within **48 hours**
+- Initial assessment within **7 days**
+- Fix timeline communicated within **14 days**
+- Coordinated disclosure window of up to **90 days** from initial report
 
 We will not take legal action against researchers who follow responsible disclosure.
 

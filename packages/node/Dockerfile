@@ -1,7 +1,7 @@
 # ────────────────────────────────────────────────────────────
 # Stage 1: Build
 # ────────────────────────────────────────────────────────────
-FROM node:22-slim AS builder
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS builder
 
 RUN corepack enable && corepack prepare pnpm@10.28.2 --activate
 
@@ -42,7 +42,7 @@ RUN pnpm -r build
 # ────────────────────────────────────────────────────────────
 # Stage 2: Production
 # ────────────────────────────────────────────────────────────
-FROM node:22-slim AS production
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS production
 
 RUN corepack enable && corepack prepare pnpm@10.28.2 --activate
 

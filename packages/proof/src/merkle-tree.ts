@@ -200,6 +200,7 @@ export class MerkleTree {
   getProof(leafIndex: number): MerkleProof | null {
     if (
       this.root === null ||
+      !Number.isInteger(leafIndex) ||
       leafIndex < 0 ||
       leafIndex >= this.leaves.length
     ) {
