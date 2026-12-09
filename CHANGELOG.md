@@ -6,6 +6,16 @@ All notable changes to Attestia, organized by development phase.
 
 ## [Unreleased]
 
+## [2.1.6] - 2026-12-08
+
+### Security
+- Hardened GitHub Actions workflows (`ci.yml`, `docker.yml`, `pages.yml`, `release.yml`, `scorecard.yml`) with top-level `permissions: {}`, narrowest per-job permissions, `persist-credentials: false`, `--frozen-lockfile`, SHA-pinned actions, and digest-pinned `node:22-slim` in `packages/node/Dockerfile` ([#48](https://github.com/mcp-tool-shop-org/attestia/pull/48), [#49](https://github.com/mcp-tool-shop-org/attestia/pull/49)).
+- Fixed CodeQL `js/clear-text-logging` alerts in `packages/node/src/main.ts` by logging boolean configuration flags instead of env-derived connection values ([#49](https://github.com/mcp-tool-shop-org/attestia/pull/49)).
+- Added `.github/dependabot.yml`, `CONTRIBUTING.md`, updated `SECURITY.md` with advisory links and SLAs, and added OpenSSF Scorecard & Best Practices Passing badges to `README.md` ([#49](https://github.com/mcp-tool-shop-org/attestia/pull/49), [#50](https://github.com/mcp-tool-shop-org/attestia/pull/50)).
+
+### Fixed
+- Expanded `fast-check` fuzz suites across `proof`, `vault`, `reconciler`, `node`, and `ledger`, fixing non-integer/`NaN` bounds handling in `MerkleTree.getProof`, `parseAmount`/`formatAmount`, and whitespace-only `parseApiKeys` fields ([#49](https://github.com/mcp-tool-shop-org/attestia/pull/49)).
+
 ## [2.1.5] - 2026-12-06
 
 ### Changed
