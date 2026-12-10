@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Comprehensive Zod schema & route validation error-shape tests (Card bz r4).
  *

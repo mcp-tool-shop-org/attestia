@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Multi-Sig Witness — Top-level coordinator for multi-signature witnessing
  *

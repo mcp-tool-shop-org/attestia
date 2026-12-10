@@ -29,10 +29,10 @@ Note: Build before running tests (`pnpm build && pnpm test`) because cross-packa
 
 ## Pull Request Process
 
-1. Open an issue or discuss substantial architectural changes before implementing them.
-2. Create a focused branch from `main` with clear, atomic commits.
-3. Ensure `pnpm build`, `pnpm typecheck`, `pnpm lint`, and `pnpm test` pass cleanly.
-4. Submit a pull request describing the change, invariants preserved, and verification performed.
+1. Open an issue or discuss substantial architectural changes before implementing them (look for **`good first issue`** for starter tasks).
+2. Create a focused branch from `main` with clear, atomic commits signed off under the Developer Certificate of Origin (`git commit -s`).
+3. Ensure `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `node scripts/check-spdx.mjs`, and `node scripts/check-site-version.mjs` pass cleanly.
+4. Submit a pull request describing the change, invariants preserved, and verification performed. See [GOVERNANCE.md](GOVERNANCE.md) for the full review checklist.
 
 ## Security Issues
 

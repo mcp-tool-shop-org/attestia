@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 import type { SiteConfig } from '@mcptoolshop/site-theme';
 import rootPkg from '../../package.json';
 

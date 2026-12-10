@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Unit tests for the RPEG v1 predicate parser (parsePredicate).
  *

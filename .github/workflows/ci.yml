@@ -68,6 +68,10 @@ jobs:
         if: matrix.node-version == 22
         run: node scripts/check-site-version.mjs
 
+      - name: Check SPDX headers
+        if: matrix.node-version == 22
+        run: node scripts/check-spdx.mjs
+
       - run: pnpm install --frozen-lockfile
 
       - name: Build

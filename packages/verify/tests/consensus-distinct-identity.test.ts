@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Consensus Distinct-Identity & Bundle-Agreement Tests (A-VERIFY-001).
  *

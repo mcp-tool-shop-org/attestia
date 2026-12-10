@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Reorg Detector — Detects chain reorganizations on EVM L2 chains.
  *

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * L2 Adapter — Gas normalization and receipt field extraction for L2 chains.
  *

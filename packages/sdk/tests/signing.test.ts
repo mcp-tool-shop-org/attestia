@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * End-to-end tests for @attestia/sdk Ed25519 signed requests (`attestia-request-v1`)
  * against a live @attestia/node Hono app in `signedRequests: "enforce"` mode.
