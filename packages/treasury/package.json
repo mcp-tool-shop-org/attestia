@@ -1,12 +1,13 @@
 {
   "name": "@attestia/treasury",
   "version": "0.2.2",
+  "private": true,
+  "description": "Org Treasury â€” deterministic payroll, DAO distributions, dual-gate funding, double-entry ledger integration",
   "files": [
     "dist",
     "README.md",
     "LICENSE"
   ],
-  "description": "Org Treasury \u00e2\u20ac\u201d deterministic payroll, DAO distributions, dual-gate funding, double-entry ledger integration",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

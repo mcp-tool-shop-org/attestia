@@ -1,15 +1,14 @@
 # Attestia: how it works
 
-Mapped at 2026-12-10 from commit fb0ac1e by Atlas 1.28.0.
+Mapped at 2026-12-10 from commit d3e4f55 by Atlas 1.28.0.
 
 ## What this is
 
 23 parts, mostly TypeScript (424 files), JavaScript (5), CSS (2) and Astro (1). Work enters through 6 doors; CI, Publish to GHCR and Release each reach 16 parts, and CI is followed because a pull request goes through it. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.
 
-## What changed since 2026-12-10 (abafa62)
+## What changed since 2026-12-10 (fb0ac1e)
 
-- CI now also runs scripts/check-spdx.mjs.
-- 3 files added and 429 changed content, across 19 parts.
+Nothing structural changed since 2026-12-10; 28 files changed content.
 
 ## What comes in
 

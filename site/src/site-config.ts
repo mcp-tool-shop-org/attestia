@@ -12,7 +12,7 @@ export const config: SiteConfig = {
   footerText: 'MIT Licensed — built by <a href="https://mcp-tool-shop.github.io/" style="color:var(--color-muted);text-decoration:underline">mcp-tool-shop</a>',
 
   hero: {
-    badge: `v${rootPkg.version} · 15 packages · 2,680 tests`,
+    badge: `v${rootPkg.version} · 15 packages · 2,696 tests`,
     headline: 'Attestia',
     headlineAccent: 'proof that it happened.',
     description: 'Structural governance, deterministic accounting, and human-approved intent — unified across chains, organizations, and individuals. We don\'t move your money. We prove what happened.',
@@ -20,7 +20,7 @@ export const config: SiteConfig = {
     secondaryCta: { href: 'handbook/', label: 'Read the Handbook' },
     previews: [
       { label: 'Flow', code: 'Intent → Approve → Execute → Verify' },
-      { label: 'Test', code: 'pnpm test  # 2,680 tests, all green' },
+      { label: 'Test', code: 'pnpm test  # 2,696 tests, all green' },
       { label: 'Attest', code: 'XRPL witnesses. Ethereum settles.' },
     ],
   },
@@ -66,12 +66,12 @@ export const config: SiteConfig = {
         ['@attestia/vault', '93', 'Personal vault — portfolios, budgets, intents'],
         ['@attestia/treasury', '109', 'Org treasury — payroll, distributions, funding gates'],
         ['@attestia/reconciler', '104', '3D cross-system matching + Registrum attestation'],
-        ['@attestia/witness', '295', 'XRPL on-chain attestation, multi-sig governance, retry'],
+        ['@attestia/witness', '299', 'XRPL on-chain attestation, fail-closed multi-sig governance, retry'],
         ['@attestia/verify', '273', 'Replay verification, compliance evidence, SLA enforcement'],
         ['@attestia/event-store', '263', 'Append-only event persistence, JSONL, hash chain, 34 event types, crash recovery'],
         ['@attestia/proof', '99', 'Merkle trees, inclusion proofs, attestation proof packaging'],
-        ['@attestia/sdk', '115', 'Typed HTTP client SDK for external consumers'],
-        ['@attestia/node', '365', 'Hono REST API — 57 endpoints, auth, multi-tenancy'],
+        ['@attestia/sdk', '116', 'Typed HTTP client SDK with Ed25519 request signing'],
+        ['@attestia/node', '376', 'Hono REST API — 57 endpoints, Ed25519 signed requests, auth, multi-tenancy'],
       ],
     },
     {
@@ -81,7 +81,7 @@ export const config: SiteConfig = {
       cards: [
         { title: 'Build & test', code: `pnpm install          # Install all dependencies
 pnpm build            # Build all packages
-pnpm test             # Run all tests (2,680)
+pnpm test             # Run all tests (2,696)
 pnpm test:coverage    # Run with coverage reporting
 pnpm typecheck        # Type-check all packages` },
         { title: 'XRPL integration', code: `docker compose up -d              # Start standalone rippled

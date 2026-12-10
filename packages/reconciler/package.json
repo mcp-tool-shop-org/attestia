@@ -1,12 +1,13 @@
 {
   "name": "@attestia/reconciler",
   "version": "0.2.2",
+  "private": true,
+  "description": "Cross-system reconciliation â€” matches intents, ledger entries, and on-chain events with Registrum attestation",
   "files": [
     "dist",
     "README.md",
     "LICENSE"
   ],
-  "description": "Cross-system reconciliation \u00e2\u20ac\u201d matches intents, ledger entries, and on-chain events with Registrum attestation",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

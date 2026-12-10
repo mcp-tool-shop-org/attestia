@@ -5,7 +5,19 @@ sidebar:
   order: 5
 ---
 
-This page covers the 2.1 releases. The full list is in the repository's [CHANGELOG.md](https://github.com/mcp-tool-shop-org/attestia/blob/main/CHANGELOG.md).
+This page covers the 2.1 releases through **2.1.7**. The full list is in the repository's [CHANGELOG.md](https://github.com/mcp-tool-shop-org/attestia/blob/main/CHANGELOG.md).
+
+## 2.1.7: Ed25519 signed requests, fail-closed multi-sig, TLS Compose, and SPDX governance
+
+- **Asymmetric request signing (`attestia-request-v1`):** `@attestia/node` and `@attestia/sdk` support Ed25519 request signatures (`ED25519_KEYS`, `SIGNED_REQUESTS_MODE=optional|enforce|enforce-all`) with RFC 8785 JCS body digests, a ±300 s timestamp window, a pluggable 600 s `ReplayStore`, and body actor-to-signer binding.
+- **Fail-closed production multi-sig witness default:** `MultiSigWitness` now throws `MultiSigRequiredError` in production unless `governance` is configured or `allowSingleSignerFallback: true` is explicitly passed.
+- **Hardened TLS Compose template:** `docker-compose.tls.yml` and `Caddyfile.tls` terminate TLS 1.2/1.3 with HSTS/CSP/X-Content-Type-Options/X-Frame-Options headers and isolate `@attestia/node` on an `internal: true` network.
+- **Dynamic version binding & SPDX CI gates:** `site-config.ts` reads `package.json` dynamically (`scripts/check-site-version.mjs`), `scripts/check-spdx.mjs` enforces Copyright + `SPDX-License-Identifier: MIT` across all 427 tracked `.ts`/`.mjs` files, and `MAINTAINERS.md` / `GOVERNANCE.md` document roles, 2FA, DCO, and reproducible builds.
+
+## 2.1.6: OpenSSF Scorecard & fuzzing expansion
+
+- Hardened GitHub Actions workflows with top-level `permissions: {}`, SHA-pinned actions, `persist-credentials: false`, and digest-pinned `node:22-slim` in `packages/node/Dockerfile`.
+- Expanded `fast-check` property-based fuzzing across `proof`, `vault`, `reconciler`, `node`, and `ledger`, and added OpenSSF Scorecard + Best Practices (`#17810`) badges.
 
 ## 2.1.2: crash recovery for the event log
 

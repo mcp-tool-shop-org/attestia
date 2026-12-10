@@ -1,6 +1,7 @@
 {
   "name": "@attestia/sdk",
   "version": "0.2.2",
+  "private": true,
   "description": "Typed HTTP client SDK for the Attestia API",
   "type": "module",
   "main": "dist/index.js",

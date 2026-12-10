@@ -135,28 +135,30 @@ No step is optional. No step is automated away.
 
 ## Status
 
-Version 2.1.3. 15 workspace packages, 2,605 tests in CI plus 3 bundle smoke tests, 94.9–100% statement coverage per package, all green. Building in public.
+Version 2.1.7. 15 workspace packages, 2,693 tests in CI plus 3 bundle smoke tests (2,696 total), 91.0–100% statement coverage per package, all green. Building in public.
 
 | Package | Tests | Purpose |
 |---------|-------|---------|
 | `@attestia/types` | 75 | Shared domain types (zero deps) |
-| `@attestia/registrum` | 368 | Constitutional governance — 11 invariants, dual-witness |
-| `@attestia/ledger` | 156 | Append-only double-entry engine |
-| `@attestia/chain-observer` | 295 | Multi-chain read-only observation (EVM + XRPL + Solana + L2s) |
-| `@attestia/vault` | 91 | Personal vault — portfolios, budgets, intents |
+| `@attestia/registrum` | 423 | Constitutional governance — 11 invariants, dual-witness |
+| `@attestia/ledger` | 157 | Append-only double-entry engine |
+| `@attestia/chain-observer` | 306 | Multi-chain read-only observation (EVM + XRPL + Solana + L2s) |
+| `@attestia/vault` | 93 | Personal vault — portfolios, budgets, intents |
 | `@attestia/treasury` | 109 | Org treasury — payroll, distributions, funding gates |
-| `@attestia/reconciler` | 98 | 3D cross-system matching + Registrum attestation |
-| `@attestia/witness` | 295 | XRPL on-chain attestation, multi-sig governance, retry |
+| `@attestia/reconciler` | 104 | 3D cross-system matching + Registrum attestation |
+| `@attestia/witness` | 299 | XRPL on-chain attestation, fail-closed multi-sig governance, retry |
 | `@attestia/verify` | 273 | Replay verification, compliance evidence, SLA enforcement |
 | `@attestia/event-store` | 263 | Append-only event persistence, JSONL, hash chain, 34 event types |
-| `@attestia/proof` | 94 | Merkle trees (RFC 6962), inclusion proofs, attestation proof packaging |
-| `@attestia/sdk` | 115 | Typed HTTP client SDK for external consumers |
-| `@attestia/node` | 362 | Hono REST API — durable persistence, auth, multi-tenancy, treasury/vault/governance, OpenAPI |
+| `@attestia/proof` | 99 | Merkle trees (RFC 6962), inclusion proofs, attestation proof packaging |
+| `@attestia/sdk` | 116 | Typed HTTP client SDK with Ed25519 request signing (`attestia-request-v1`) |
+| `@attestia/node` | 376 | Hono REST API — durable persistence, Ed25519 signed requests, auth, multi-tenancy, OpenAPI |
 | `@mcptoolshop/attestia` | 3 | The published npm package: every library above in one bundle, with subpath exports (smoke tests, run by `pnpm test`; CI's coverage run doesn't include them) |
 | `@attestia/demo` | — | Interactive CLI demo — walk through the full Attestia pipeline (private, no tests) |
 
 ### What's new in 2.1
 
+- **2.1.7: Ed25519 signed requests, fail-closed multi-sig, TLS Compose, and SPDX governance.** Added asymmetric `attestia-request-v1` Ed25519 request signing across `@attestia/node` (`ED25519_KEYS`, `SIGNED_REQUESTS_MODE`, JCS canonical body verification, replay window, actor binding) and `@attestia/sdk`, made `MultiSigWitness` fail closed with `MultiSigRequiredError` in production unless `governance` is configured, added hardened `docker-compose.tls.yml` + `Caddyfile.tls`, bound `site-config.ts` dynamically to `package.json` (`scripts/check-site-version.mjs`), and added CI-enforced per-file SPDX headers (`scripts/check-spdx.mjs`), `MAINTAINERS.md`, and `GOVERNANCE.md`.
+- **2.1.6: OpenSSF Scorecard & fuzzing expansion.** Hardened all GitHub Actions workflows (`permissions: {}`, SHA-pinned actions, digest-pinned `Dockerfile`), expanded `fast-check` fuzz suites across `proof`, `vault`, `reconciler`, `node`, and `ledger`, and added OpenSSF Scorecard + Best Practices (`#17810`) badges.
 - **2.1.2: crash recovery for the event log.** If a writer is killed partway through a line, `JsonlEventStore` skips the torn last line on reopen, and its first append writes a newline so new events start on a fresh line. The torn fragment stays in the file and is skipped on every load. Events whose `append()` returned are on disk. A damaged event in the middle of the log still makes the store refuse to open (`INTEGRITY_VIOLATION`, with the default `verifyOnLoad: true`). The event-store README says [what holds after a resume](packages/event-store/README.md).
 - **2.1.1: Zod 4.** Validation now runs on Zod 4.6.7. The wording of built-in validation messages in `details.issues[].message` and in `ConfigError` text changed (for example, `"Required"` is now `"Invalid input: expected <type>, received undefined"`). Error codes, issue paths, the HTTP error envelope and Attestia's own refinement messages are unchanged, so match on codes and paths, not message text.
 - **2.1.0: a durable event log for the service.** `ATTESTIA_EVENTS_FILE` opens that file as the configured owner's event log. Unset, the service stays in memory. A malformed `API_KEYS` entry no longer puts the key in the startup error.
@@ -168,7 +170,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list.
 ```bash
 pnpm install          # Install all dependencies
 pnpm build            # Build all packages
-pnpm test             # Run all tests (2,597)
+pnpm test             # Run all tests (2,696)
 pnpm test:coverage    # Run with coverage reporting
 pnpm typecheck        # Type-check all packages
 pnpm bench            # Run benchmarks

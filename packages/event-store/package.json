@@ -1,12 +1,13 @@
 {
   "name": "@attestia/event-store",
   "version": "0.2.3",
+  "private": true,
+  "description": "Append-only event persistence for Attestia â€” in-memory, JSONL, and snapshot support",
   "files": [
     "dist",
     "README.md",
     "LICENSE"
   ],
-  "description": "Append-only event persistence for Attestia \u00e2\u20ac\u201d in-memory, JSONL, and snapshot support",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -28,5 +29,6 @@
     "fast-check": "^4.5.3",
     "typescript": "^5.3.0",
     "vitest": "^4.1.12"
-  }
+  },
+  "license": "MIT"
 }

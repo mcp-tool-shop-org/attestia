@@ -1,6 +1,7 @@
 {
   "name": "@attestia/types",
   "version": "0.2.2",
+  "private": true,
   "description": "Shared domain types for the Attestia stack",
   "type": "module",
   "main": "dist/index.js",

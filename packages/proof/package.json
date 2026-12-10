@@ -1,6 +1,7 @@
 {
   "name": "@attestia/proof",
   "version": "0.2.2",
+  "private": true,
   "description": "Merkle trees, inclusion proofs, and attestation proof packaging for Attestia",
   "type": "module",
   "main": "dist/index.js",

@@ -1,7 +1,8 @@
 {
   "name": "@attestia/registrum",
   "version": "0.2.2",
-  "description": "Structural registrar \u00e2\u20ac\u201d constitutional governance layer for Attestia",
+  "private": true,
+  "description": "Structural registrar â€” constitutional governance layer for Attestia",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
