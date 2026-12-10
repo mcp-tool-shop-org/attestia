@@ -107,10 +107,10 @@ export function buildAuthConfig(
     }
     logger.info(
       {
-        apiKeyCount: parsedKeys.length,
-        jwtEnabled: config.JWT_SECRET !== undefined,
-        ed25519KeyCount: parsedEd25519.length,
-        signedRequests: config.SIGNED_REQUESTS_MODE,
+        apiKeysConfigured: parsedKeys.length > 0,
+        jwtConfigured: config.JWT_SECRET !== undefined,
+        ed25519Configured: parsedEd25519.length > 0,
+        signedRequestsEnforced: config.SIGNED_REQUESTS_MODE !== "optional",
       },
       "Auth configured",
     );
