@@ -16,8 +16,9 @@
  */
 
 import { randomBytes } from "node:crypto";
-import type { AttestiaClientConfig, AttestiaErrorDetails } from "./types.js";
+import type { AttestiaClientConfig, AttestiaErrorDetails, Ed25519AuthConfig } from "./types.js";
 import { AttestiaError } from "./types.js";
+import { signHttpRequest } from "./signing.js";
 
 // =============================================================================
 // Internal Helpers
@@ -143,6 +144,7 @@ function extractHeaders(response: Response): Record<string, string> {
 export class HttpClient {
   private readonly baseUrl: string;
   private readonly apiKey: string | undefined;
+  private readonly ed25519Auth: Ed25519AuthConfig | undefined;
   private readonly timeout: number;
   private readonly maxRetries: number;
   private readonly retryMutations: boolean;
@@ -152,6 +154,7 @@ export class HttpClient {
     // Strip trailing slash
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
     this.apiKey = config.apiKey;
+    this.ed25519Auth = config.ed25519Auth;
     this.timeout = config.timeout ?? 30000;
     this.maxRetries = config.retries ?? 3;
     this.retryMutations = config.retryMutations ?? false;
@@ -201,14 +204,29 @@ export class HttpClient {
       headers["X-Api-Key"] = this.apiKey;
     }
 
+    let serializedBody: string | undefined;
+    if (this.ed25519Auth !== undefined) {
+      const signed = signHttpRequest({
+        method,
+        path,
+        actorId: this.ed25519Auth.actorId,
+        seedHex: this.ed25519Auth.seedHex,
+        kid: this.ed25519Auth.kid,
+        ...(body !== undefined ? { body } : {}),
+      });
+      Object.assign(headers, signed.headers);
+      if (body !== undefined) {
+        serializedBody = signed.rawBody;
+      }
+    } else if (body !== undefined) {
+      serializedBody = JSON.stringify(body);
+    }
+
     const init: RequestInit = {
       method,
       headers,
+      ...(serializedBody !== undefined ? { body: serializedBody } : {}),
     };
-
-    if (body !== undefined) {
-      init.body = JSON.stringify(body);
-    }
 
     const response = await this.fetchWithTimeout(url, init);
     const responseBody = await parseResponseBody(response);
@@ -260,14 +278,14 @@ export class HttpClient {
     // after a successful POST from duplicating the server-side mutation.
     const canRetry = isIdempotent || this.retryMutations;
 
-    const headers: Record<string, string> = {
+    const baseHeaders: Record<string, string> = {
       "Content-Type": "application/json",
       "Accept": "application/json",
       "X-Request-Id": requestId,
     };
 
     if (this.apiKey !== undefined) {
-      headers["X-Api-Key"] = this.apiKey;
+      baseHeaders["X-Api-Key"] = this.apiKey;
     }
 
     // For non-idempotent methods, attach a stable Idempotency-Key generated
@@ -275,16 +293,7 @@ export class HttpClient {
     // tenant/route-scoped server store, retries then dedupe to a single
     // mutation instead of replaying it.
     if (!isIdempotent) {
-      headers["Idempotency-Key"] = generateIdempotencyKey();
-    }
-
-    const init: RequestInit = {
-      method,
-      headers,
-    };
-
-    if (body !== undefined) {
-      init.body = JSON.stringify(body);
+      baseHeaders["Idempotency-Key"] = generateIdempotencyKey();
     }
 
     let lastError: Error | null = null;
@@ -299,6 +308,32 @@ export class HttpClient {
           0,
         );
       }
+
+      const headers: Record<string, string> = { ...baseHeaders };
+      let serializedBody: string | undefined;
+      if (this.ed25519Auth !== undefined) {
+        // Fresh timestamp + nonce per attempt so retries never hit replay rejection
+        const signed = signHttpRequest({
+          method,
+          path,
+          actorId: this.ed25519Auth.actorId,
+          seedHex: this.ed25519Auth.seedHex,
+          kid: this.ed25519Auth.kid,
+          ...(body !== undefined ? { body } : {}),
+        });
+        Object.assign(headers, signed.headers);
+        if (body !== undefined) {
+          serializedBody = signed.rawBody;
+        }
+      } else if (body !== undefined) {
+        serializedBody = JSON.stringify(body);
+      }
+
+      const init: RequestInit = {
+        method,
+        headers,
+        ...(serializedBody !== undefined ? { body: serializedBody } : {}),
+      };
 
       try {
         const response = await this.fetchWithTimeout(url, init, remainingMs);

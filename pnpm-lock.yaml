@@ -257,6 +257,9 @@ importers:
       hono:
         specifier: ^4.13.23
         version: 4.13.23
+      json-canonicalize:
+        specifier: ^2.0.0
+        version: 2.0.0
       pino:
         specifier: ^9.0.0
         version: 9.14.0
@@ -378,6 +381,9 @@ importers:
       '@attestia/types':
         specifier: workspace:*
         version: link:../types
+      json-canonicalize:
+        specifier: ^2.0.0
+        version: 2.0.0
     devDependencies:
       '@attestia/node':
         specifier: workspace:*

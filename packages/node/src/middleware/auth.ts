@@ -1,12 +1,18 @@
 /**
  * Authentication middleware.
  *
- * Supports two strategies:
- * 1. API key via X-Api-Key header → looked up in the configured key registry
- * 2. JWT bearer token via Authorization header → HMAC-SHA256 signature verify
+ * Supports three strategies:
+ * 1. Asymmetric Ed25519 signed HTTP requests (`attestia-request-v1`)
+ * 2. API key via X-Api-Key header → looked up in the configured key registry
+ * 3. JWT bearer token via Authorization header → HMAC-SHA256 signature verify
+ *
+ * When `signedRequests: "enforce"` is set, state-mutating methods
+ * (POST/PUT/PATCH/DELETE) require a valid Ed25519 signed request; read-only
+ * GET/HEAD requests may still use X-Api-Key or JWT during migration.
+ * When `signedRequests: "enforce-all"`, all requests require Ed25519 signing.
  *
  * On success, sets `c.set("auth", authContext)`.
- * On failure, returns 401 or 403.
+ * On failure, returns 400, 401, or 403.
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -17,10 +23,19 @@ import type {
   Role,
   Permission,
   ApiKeyRecord,
+  Ed25519KeyRecord,
   JwtClaims,
+  SignedRequestsMode,
 } from "../types/auth.js";
 import { hasPermission } from "../types/auth.js";
 import { createErrorEnvelope } from "../types/error.js";
+import {
+  MUTATING_METHODS,
+  createReplayStore,
+  findBodyActorMismatch,
+  verifySignedRequest,
+  type ReplayStore,
+} from "./signature.js";
 
 // =============================================================================
 // Auth Middleware
@@ -40,34 +55,135 @@ export interface AuthConfig {
    * Return false to reject the token.
    */
   readonly roleValidator?: ((claims: JwtClaims) => boolean) | undefined;
+  /** Registered Ed25519 caller public keys indexed by actorId */
+  readonly ed25519Keys?: ReadonlyMap<string, Ed25519KeyRecord | readonly Ed25519KeyRecord[]> | undefined;
+  /**
+   * Signed-request enforcement mode:
+   * - `"optional"` (default): accept Ed25519 signed requests alongside API key / JWT
+   * - `"enforce"`: require Ed25519 signed requests on state-mutating methods (POST/PUT/PATCH/DELETE)
+   * - `"enforce-all"`: require Ed25519 signed requests on all methods
+   */
+  readonly signedRequests?: SignedRequestsMode | undefined;
+  /** Pluggable `(actorId, nonce)` replay store (defaults to in-memory 600 s store) */
+  readonly replayStore?: ReplayStore | undefined;
+  /** Optional clock source (for deterministic testing) */
+  readonly nowFn?: (() => number) | undefined;
 }
 
 /**
  * Create authentication middleware.
  *
- * Tries X-Api-Key first, then Authorization: Bearer.
- * Returns 401 if neither is present or valid.
+ * Evaluates Ed25519 signed requests when signature headers are present or
+ * required by `signedRequests`, then falls back to X-Api-Key and Bearer JWT
+ * when permitted. Returns 401 if no valid credentials are provided.
  */
 export function authMiddleware(config: AuthConfig): MiddlewareHandler<AppEnv> {
+  const replayStore = config.replayStore ?? createReplayStore();
+  const signedMode: SignedRequestsMode = config.signedRequests ?? "optional";
+  const ed25519Keys = config.ed25519Keys ?? new Map<string, Ed25519KeyRecord>();
+
   return async (c, next) => {
     let auth: AuthContext | undefined;
 
-    // Strategy 1: API Key
-    const apiKey = c.req.header("X-Api-Key");
-    if (apiKey !== undefined) {
-      const record = config.apiKeys.get(apiKey);
-      if (record === undefined) {
+    const method = c.req.method.toUpperCase();
+    const hasSigHeaders =
+      c.req.header("X-Signature") !== undefined ||
+      c.req.header("X-Actor-Id") !== undefined ||
+      c.req.header("X-Key-Id") !== undefined ||
+      c.req.header("X-Nonce") !== undefined;
+
+    const requireSigned =
+      signedMode === "enforce-all" ||
+      (signedMode === "enforce" && MUTATING_METHODS.has(method));
+
+    // Strategy 0: Asymmetric Ed25519 Signed Request (`attestia-request-v1`)
+    if (hasSigHeaders || requireSigned) {
+      const rawBuf =
+        method === "GET" || method === "HEAD"
+          ? Buffer.alloc(0)
+          : Buffer.from(await c.req.raw.clone().arrayBuffer());
+
+      const reqPath = new URL(c.req.url).pathname;
+      const result = await verifySignedRequest({
+        method,
+        path: reqPath,
+        headers: {
+          "x-actor-id": c.req.header("X-Actor-Id"),
+          "x-timestamp": c.req.header("X-Timestamp"),
+          "x-nonce": c.req.header("X-Nonce"),
+          "x-key-id": c.req.header("X-Key-Id"),
+          "x-signature": c.req.header("X-Signature"),
+        },
+        rawBody: rawBuf,
+        ed25519Keys,
+        replayStore,
+        nowMs: config.nowFn?.(),
+      });
+
+      if (!result.ok) {
+        if (result.status === 400) {
+          return c.json(
+            createErrorEnvelope(
+              result.code,
+              "Signed request body must be RFC 8785 JCS-canonical JSON",
+              "Canonicalize the JSON payload with RFC 8785 (JCS) before computing the Ed25519 signature.",
+            ),
+            400,
+          );
+        }
         return c.json(
-          createErrorEnvelope("UNAUTHORIZED", "Invalid API key"),
+          createErrorEnvelope(
+            "UNAUTHORIZED",
+            "Signed request authentication failed",
+            "Sign the request with an active Ed25519 key, current UTC timestamp, and fresh nonce.",
+          ),
           401,
         );
       }
+
+      // Bind explicit body actor/approver fields to the verified Ed25519 signer
+      if (rawBuf.length > 0) {
+        const parsed = JSON.parse(rawBuf.toString("utf8")) as unknown;
+        const mismatchField = findBodyActorMismatch(parsed, result.principal.actorId);
+        if (mismatchField !== null) {
+          return c.json(
+            createErrorEnvelope(
+              "ACTOR_MISMATCH",
+              `Body field '${mismatchField}' must match the authenticated Ed25519 signer`,
+              "Sign the request with the key belonging to the actor named in the request body.",
+            ),
+            403,
+          );
+        }
+      }
+
       auth = {
-        type: "api-key",
-        identity: record.key,
-        role: record.role,
-        tenantId: record.tenantId,
+        type: "ed25519",
+        identity: result.principal.actorId,
+        role: result.principal.role,
+        tenantId: result.principal.tenantId,
+        keyId: result.principal.kid,
       };
+    }
+
+    // Strategy 1: API Key (only when signed request not already required/verified)
+    if (auth === undefined) {
+      const apiKey = c.req.header("X-Api-Key");
+      if (apiKey !== undefined) {
+        const record = config.apiKeys.get(apiKey);
+        if (record === undefined) {
+          return c.json(
+            createErrorEnvelope("UNAUTHORIZED", "Invalid API key"),
+            401,
+          );
+        }
+        auth = {
+          type: "api-key",
+          identity: record.key,
+          role: record.role,
+          tenantId: record.tenantId,
+        };
+      }
     }
 
     // Strategy 2: JWT Bearer

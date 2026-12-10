@@ -16,6 +16,33 @@ export type { IdempotencyStore, CachedResponse } from "./idempotency.js";
 export { computeETag, checkIfMatch, setETag } from "./etag.js";
 export { authMiddleware, requirePermission, verifyJwt, signJwt } from "./auth.js";
 export type { AuthConfig } from "./auth.js";
+export {
+  REQUEST_SIGNATURE_PROTOCOL,
+  TIMESTAMP_WINDOW_MS,
+  EMPTY_BODY_SHA256,
+  MUTATING_METHODS,
+  ACTOR_BOUND_BODY_FIELDS,
+  generateEd25519KeyPair,
+  deriveKid,
+  tryDeriveKid,
+  isValidPublicKeyBase64Url,
+  buildCanonicalRequestString,
+  signCanonicalRequest,
+  verifyCanonicalRequestSignature,
+  canonicalizeJsonBody,
+  isJcsCanonicalJsonBytes,
+  createReplayStore,
+  verifySignedRequest,
+  findBodyActorMismatch,
+  signHttpRequest,
+} from "./signature.js";
+export type {
+  CanonicalRequestFields,
+  Ed25519KeyPairMaterial,
+  ReplayStore,
+  VerifiedSignedPrincipal,
+  SignedRequestVerifyResult,
+} from "./signature.js";
 export { tenantMiddleware } from "./tenant.js";
 export {
   rateLimitMiddleware,

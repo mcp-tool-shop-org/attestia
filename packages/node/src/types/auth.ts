@@ -1,9 +1,10 @@
 /**
  * Authentication and authorization types.
  *
- * Supports two auth strategies:
- * 1. API key via X-Api-Key header
- * 2. JWT bearer token via Authorization header
+ * Supports three auth strategies:
+ * 1. Asymmetric Ed25519 signed HTTP requests (`attestia-request-v1`)
+ * 2. API key via X-Api-Key header
+ * 3. JWT bearer token via Authorization header (HMAC-SHA256)
  *
  * Role hierarchy: admin > operator > viewer
  */
@@ -35,14 +36,35 @@ export function hasPermission(role: Role, permission: Permission): boolean {
 // Auth Context
 // =============================================================================
 
+export type SignedRequestsMode = "optional" | "enforce" | "enforce-all";
+
 /**
  * Resolved authentication context, set by the auth middleware.
  */
 export interface AuthContext {
-  readonly type: "api-key" | "jwt";
+  readonly type: "api-key" | "jwt" | "ed25519";
   readonly identity: string;
   readonly role: Role;
   readonly tenantId: string;
+  /** SHA-256 hex key ID when authenticated via Ed25519 signed request */
+  readonly keyId?: string | undefined;
+}
+
+// =============================================================================
+// Ed25519 Caller Key Record
+// =============================================================================
+
+export interface Ed25519KeyRecord {
+  /** Caller actor identifier (must match X-Actor-Id header) */
+  readonly actorId: string;
+  /** 43-character base64url raw 32-byte Ed25519 public key */
+  readonly publicKey: string;
+  /** 64-character lowercase hex SHA-256 digest of raw 32-byte public key */
+  readonly kid: string;
+  readonly role: Role;
+  readonly tenantId: string;
+  /** When true, signatures from this key are rejected */
+  readonly revoked?: boolean | undefined;
 }
 
 // =============================================================================

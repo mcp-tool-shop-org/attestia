@@ -31,10 +31,29 @@ import type { GovernancePolicy } from "./types.js";
 // =============================================================================
 
 /**
+ * Error thrown when {@link MultiSigWitness} is constructed in a production
+ * profile with only a single-signer configuration and without explicit
+ * `allowSingleSignerFallback: true`. Production witnessing fails closed so an
+ * omitted governance block cannot silently downgrade quorum enforcement.
+ */
+export class MultiSigRequiredError extends Error {
+  override readonly name = "MultiSigRequiredError";
+  constructor() {
+    super(
+      "MultiSigWitness refused single-signer fallback in production profile: " +
+        "provide `governance` multi-sig configuration, or explicitly set " +
+        "`allowSingleSignerFallback: true` for non-quorum debugging.",
+    );
+  }
+}
+
+/**
  * Configuration for the multi-sig witness.
  *
  * When `governance` is provided, multi-sig mode is used.
- * When absent, falls back to single-signer mode using `singleSignerConfig`.
+ * When absent, falls back to single-signer mode using `singleSignerConfig` in
+ * non-production profiles; production profiles fail closed with
+ * {@link MultiSigRequiredError} unless `allowSingleSignerFallback: true` is set.
  */
 export interface MultiSigWitnessConfig {
   /** Multi-sig configuration (if present, multi-sig mode) */
@@ -45,6 +64,18 @@ export interface MultiSigWitnessConfig {
 
   /** Single-signer fallback config (used when governance is not set) */
   readonly singleSignerConfig?: WitnessConfig;
+
+  /**
+   * Explicit opt-in permitting single-signer fallback in production profiles.
+   * Defaults to `false` (fail closed in production).
+   */
+  readonly allowSingleSignerFallback?: boolean;
+
+  /**
+   * Deployment profile governing fail-closed multi-sig enforcement.
+   * Defaults to `process.env.NODE_ENV`.
+   */
+  readonly profile?: "production" | "development" | "test";
 
   /** Verifier config (uses multi-sig or single-signer rpcUrl/chainId) */
   readonly verifierConfig?: WitnessConfig;
@@ -91,6 +122,10 @@ export class MultiSigWitness {
       this.governanceStore = config.governance.store;
       this.singleSubmitter = null;
     } else if (config.singleSignerConfig) {
+      const effectiveProfile = config.profile ?? process.env["NODE_ENV"];
+      if (effectiveProfile === "production" && config.allowSingleSignerFallback !== true) {
+        throw new MultiSigRequiredError();
+      }
       // Single-signer fallback mode
       this.mode = "single";
       this.singleSubmitter = new XrplSubmitter(config.singleSignerConfig);

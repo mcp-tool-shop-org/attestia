@@ -10,6 +10,18 @@
 // =============================================================================
 
 /**
+ * Asymmetric Ed25519 caller authentication config (`attestia-request-v1`).
+ */
+export interface Ed25519AuthConfig {
+  /** Registered actor identifier sent in `X-Actor-Id` */
+  readonly actorId: string;
+  /** 64-character hex 32-byte Ed25519 private seed */
+  readonly seedHex: string;
+  /** Optional explicit 64-char hex key ID (derived from seed if omitted) */
+  readonly kid?: string | undefined;
+}
+
+/**
  * Configuration for the Attestia SDK client.
  */
 export interface AttestiaClientConfig {
@@ -17,6 +29,8 @@ export interface AttestiaClientConfig {
   readonly baseUrl: string;
   /** API key for authentication (optional for public endpoints) */
   readonly apiKey?: string | undefined;
+  /** Asymmetric Ed25519 request-signing credentials (`attestia-request-v1`) */
+  readonly ed25519Auth?: Ed25519AuthConfig | undefined;
   /** Request timeout in milliseconds (default: 30000) */
   readonly timeout?: number | undefined;
   /** Maximum retry attempts for 5xx errors (default: 3) */
