@@ -64,6 +64,10 @@ jobs:
         if: matrix.node-version == 22
         run: npx --yes @dogfood-lab/atlas@1.28.0 check
 
+      - name: Check site version sync
+        if: matrix.node-version == 22
+        run: node scripts/check-site-version.mjs
+
       - run: pnpm install --frozen-lockfile
 
       - name: Build
