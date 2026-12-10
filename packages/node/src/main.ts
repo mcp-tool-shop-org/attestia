@@ -10,11 +10,11 @@ import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import pino from "pino";
 import type { Logger } from "pino";
-import { loadConfig, parseApiKeys, persistenceFromConfig } from "./config.js";
+import { loadConfig, parseApiKeys, parseEd25519Keys, persistenceFromConfig } from "./config.js";
 import type { AppConfig } from "./config.js";
 import { createApp } from "./app.js";
 import type { AuthConfig } from "./middleware/auth.js";
-import type { ApiKeyRecord } from "./types/auth.js";
+import type { ApiKeyRecord, Ed25519KeyRecord } from "./types/auth.js";
 
 const require = createRequire(import.meta.url);
 
@@ -36,8 +36,15 @@ function devLoggerTransport():
 export { AttestiaService } from "./services/attestia-service.js";
 export type { AttestiaServiceConfig } from "./services/attestia-service.js";
 export { TenantRegistry } from "./services/tenant-registry.js";
-export { loadConfig, parseApiKeys, ConfigSchema } from "./config.js";
+export { loadConfig, parseApiKeys, parseEd25519Keys, ConfigSchema } from "./config.js";
 export type { AppConfig, ParsedApiKey } from "./config.js";
+export {
+  generateEd25519KeyPair,
+  deriveKid,
+  signHttpRequest,
+  createReplayStore,
+} from "./middleware/signature.js";
+export type { ReplayStore, Ed25519KeyPairMaterial } from "./middleware/signature.js";
 export { createApp } from "./app.js";
 export type { CreateAppOptions, AppInstance } from "./app.js";
 export * from "./types/index.js";
@@ -83,19 +90,36 @@ export function buildAuthConfig(
   logger: Pick<Logger, "info" | "warn">,
 ): AuthConfig | undefined {
   const parsedKeys = parseApiKeys(config.API_KEYS);
-  if (parsedKeys.length > 0 || config.JWT_SECRET !== undefined) {
+  const parsedEd25519 = parseEd25519Keys(config.ED25519_KEYS ?? "");
+  if (parsedKeys.length > 0 || config.JWT_SECRET !== undefined || parsedEd25519.length > 0) {
     const keyMap = new Map<string, ApiKeyRecord>();
     for (const k of parsedKeys) {
       keyMap.set(k.key, k);
     }
+    const ed25519Map = new Map<string, Ed25519KeyRecord[]>();
+    for (const rec of parsedEd25519) {
+      const existing = ed25519Map.get(rec.actorId);
+      if (existing) {
+        existing.push(rec);
+      } else {
+        ed25519Map.set(rec.actorId, [rec]);
+      }
+    }
     logger.info(
-      { apiKeyCount: parsedKeys.length, jwtEnabled: config.JWT_SECRET !== undefined },
+      {
+        apiKeysConfigured: parsedKeys.length > 0,
+        jwtConfigured: config.JWT_SECRET !== undefined,
+        ed25519Configured: parsedEd25519.length > 0,
+        signedRequestsEnforced: config.SIGNED_REQUESTS_MODE !== "optional",
+      },
       "Auth configured",
     );
     return {
       apiKeys: keyMap,
       jwtSecret: config.JWT_SECRET,
       jwtIssuer: config.JWT_ISSUER,
+      ...(ed25519Map.size > 0 ? { ed25519Keys: ed25519Map } : {}),
+      signedRequests: config.SIGNED_REQUESTS_MODE,
     };
   }
 
@@ -105,7 +129,7 @@ export function buildAuthConfig(
     throw new InsecureProductionConfigError();
   }
 
-  logger.warn("No API keys or JWT secret configured — running in unsecured mode");
+  logger.warn("No API keys, Ed25519 keys, or JWT secret configured — running in unsecured mode");
   return undefined;
 }
 

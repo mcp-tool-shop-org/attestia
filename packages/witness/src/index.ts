@@ -79,6 +79,7 @@ export {
   isPolicyRotatedEvent,
   MultiSigSubmitter,
   MultiSigWitness,
+  MultiSigRequiredError,
   DEFAULT_MAX_RECORDS,
   normalizeTimestamp,
   validateAuthority,

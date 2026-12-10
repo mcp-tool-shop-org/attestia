@@ -1,0 +1,91 @@
+# Docker Compose — Attestia Production Stack with TLS 1.2+/1.3 Ingress
+#
+# Services:
+#   caddy          — Hardened TLS 1.2+/1.3 reverse proxy (ports 80/443 only)
+#   attestia-node  — Financial attestation REST API (internal Docker network only;
+#                    port 3000 is NEVER published on the host)
+#
+# Prerequisites:
+#   export DOMAIN=attestia.example.com
+#   export ED25519_KEYS="ops-signer:<43-char-base64url-pubkey>:admin:default"
+#   export SIGNED_REQUESTS_MODE=enforce
+#   # Optional read-only API key / JWT credentials for GET observers:
+#   export API_KEYS="<viewer-key>:viewer:default"
+#
+# Usage:
+#   docker compose -f docker-compose.tls.yml up -d
+#   docker compose -f docker-compose.tls.yml down
+
+services:
+  caddy:
+    image: caddy:2.9.1-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile.tls:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to your public HTTPS hostname}
+    networks:
+      - public
+      - attestia-internal
+    depends_on:
+      attestia-node:
+        condition: service_healthy
+
+  attestia-node:
+    build:
+      context: .
+      dockerfile: packages/node/Dockerfile
+    restart: unless-stopped
+    # No host `ports:` binding — reachable strictly from Caddy over attestia-internal
+    expose:
+      - "3000"
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      NODE_ENV: "production"
+      SIGNED_REQUESTS_MODE: ${SIGNED_REQUESTS_MODE:-enforce}
+      ED25519_KEYS: ${ED25519_KEYS:-}
+      API_KEYS: ${API_KEYS:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_ISSUER: ${JWT_ISSUER:-attestia}
+      DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-USDC}
+      DEFAULT_DECIMALS: ${DEFAULT_DECIMALS:-6}
+      RATE_LIMIT_RPM: ${RATE_LIMIT_RPM:-100}
+      RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-20}
+      ATTESTIA_EVENTS_FILE: "/app/data/events.jsonl"
+    volumes:
+      - attestia-data:/app/data
+    networks:
+      - attestia-internal
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+networks:
+  public:
+    driver: bridge
+  attestia-internal:
+    driver: bridge
+    internal: true
+
+volumes:
+  caddy-data:
+    driver: local
+  caddy-config:
+    driver: local
+  attestia-data:
+    driver: local

@@ -126,47 +126,91 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 1,
+      "added": 18,
       "assigned": 0,
-      "changed": 22,
+      "changed": 57,
       "moved": 0,
-      "parts": 17,
+      "parts": 18,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
         "kind": "door",
-        "sentence": "CI now also runs packages/registrum/tests/helpers-and-validation.test.ts.",
+        "sentence": "CI now also runs packages/node/tests/config-fuzz.test.ts, packages/registrum/tests/invariants-helpers.test.ts, packages/registrum/tests/predicate-parser.test.ts and 3 more.",
         "subjects": [
           ".github/workflows/ci.yml",
-          "packages/registrum/tests/helpers-and-validation.test.ts"
+          "packages/node/tests/config-fuzz.test.ts",
+          "packages/registrum/tests/invariants-helpers.test.ts",
+          "packages/registrum/tests/predicate-parser.test.ts",
+          "packages/registrum/tests/predicate-validator.test.ts",
+          "packages/registrum/tests/violation-detail.test.ts",
+          "scripts/check-site-version.mjs"
         ]
       },
       {
         "kind": "door",
-        "sentence": "Release now also starts by hand.",
+        "sentence": "Deploy site to GitHub Pages's push trigger now also names `package.json`.",
         "subjects": [
-          ".github/workflows/release.yml"
+          ".github/workflows/pages.yml"
         ]
       },
       {
         "kind": "door",
-        "sentence": "Release now also runs packages/registrum/tests/helpers-and-validation.test.ts.",
+        "sentence": "Release now also runs packages/node/tests/config-fuzz.test.ts, packages/registrum/tests/invariants-helpers.test.ts, packages/registrum/tests/predicate-parser.test.ts and 2 more.",
         "subjects": [
           ".github/workflows/release.yml",
-          "packages/registrum/tests/helpers-and-validation.test.ts"
+          "packages/node/tests/config-fuzz.test.ts",
+          "packages/registrum/tests/invariants-helpers.test.ts",
+          "packages/registrum/tests/predicate-parser.test.ts",
+          "packages/registrum/tests/predicate-validator.test.ts",
+          "packages/registrum/tests/violation-detail.test.ts"
         ]
+      },
+      {
+        "kind": "door",
+        "sentence": "And 1 more change to a door.",
+        "subjects": []
+      },
+      {
+        "kind": "landing",
+        "sentence": "package.json is now also read by scripts/check-site-version.mjs and site/src/site-config.ts.",
+        "subjects": [
+          "package.json",
+          "scripts/check-site-version.mjs",
+          "site/src/site-config.ts"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "packages/attestia/package.json is now also read by scripts/check-site-version.mjs.",
+        "subjects": [
+          "packages/attestia/package.json",
+          "scripts/check-site-version.mjs"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "site/src/content/docs/handbook/index.md is now read by scripts/check-site-version.mjs.",
+        "subjects": [
+          "site/src/content/docs/handbook/index.md",
+          "scripts/check-site-version.mjs"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "And 2 more new writers and readers of places.",
+        "subjects": []
       },
       {
         "kind": "counts",
-        "sentence": "1 file added and 22 changed content, across 17 parts.",
+        "sentence": "18 files added and 57 changed content, across 18 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "57d57458dd8b12988fc8ebd268365dc49766483e",
-      "generatedAt": "2026-11-11T22:08:17.268Z"
+      "commit": "e1927a7564831fe090f61f3e1ddf7ff5f392d9cb",
+      "generatedAt": "2026-12-05T20:43:51.471Z"
     },
     "unchanged": false
   },
@@ -175,10 +219,252 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 0 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 0,
-  "commit": "e1927a7564831fe090f61f3e1ddf7ff5f392d9cb",
+  "commit": "abafa62115212d30f6297c736e625fd1d60e40e7",
   "defaultBranch": "main",
-  "derived": "23 parts, mostly TypeScript (412 files), JavaScript (3), CSS (2) and Astro (1). Work enters through 5 doors; Publish to GHCR and Release each reach 16 parts, and Publish to GHCR is followed because it comes first by name. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.",
+  "derived": "23 parts, mostly TypeScript (424 files), JavaScript (4), CSS (2) and Astro (1). Work enters through 6 doors; CI, Publish to GHCR and Release each reach 16 parts, and CI is followed because a pull request goes through it. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.",
   "doors": [
+    {
+      "builds": [
+        "packages/attestia/src/chain-observer.ts",
+        "packages/attestia/src/event-store.ts",
+        "packages/attestia/src/index.ts",
+        "packages/attestia/src/ledger.ts",
+        "packages/attestia/src/proof.ts",
+        "packages/attestia/src/reconciler.ts",
+        "packages/attestia/src/registrum.ts",
+        "packages/attestia/src/sdk.ts",
+        "packages/attestia/src/treasury.ts",
+        "packages/attestia/src/types.ts",
+        "packages/attestia/src/vault.ts",
+        "packages/attestia/src/verify.ts",
+        "packages/attestia/src/witness.ts",
+        "packages/chain-observer/src/",
+        "packages/demo/src/",
+        "packages/event-store/src/",
+        "packages/ledger/src/",
+        "packages/node/src/",
+        "packages/proof/src/",
+        "packages/reconciler/src/",
+        "packages/registrum/src/",
+        "packages/sdk/src/",
+        "packages/treasury/src/",
+        "packages/types/src/",
+        "packages/vault/src/",
+        "packages/verify/src/",
+        "packages/witness/src/"
+      ],
+      "checks": [],
+      "checksCount": 0,
+      "checksMore": 0,
+      "file": ".github/workflows/ci.yml",
+      "id": ".github/workflows/ci.yml",
+      "landings": [],
+      "name": "CI",
+      "pushes": false,
+      "reach": [
+        {
+          "boundary": "attestia",
+          "depth": 0,
+          "files": 15
+        },
+        {
+          "boundary": "chain-observer",
+          "depth": 0,
+          "files": 43
+        },
+        {
+          "boundary": "demo",
+          "depth": 0,
+          "files": 2
+        },
+        {
+          "boundary": "event-store",
+          "depth": 0,
+          "files": 21
+        },
+        {
+          "boundary": "ledger",
+          "depth": 0,
+          "files": 12
+        },
+        {
+          "boundary": "node",
+          "depth": 0,
+          "files": 93
+        },
+        {
+          "boundary": "proof",
+          "depth": 0,
+          "files": 13
+        },
+        {
+          "boundary": "reconciler",
+          "depth": 0,
+          "files": 19
+        },
+        {
+          "boundary": "registrum",
+          "depth": 0,
+          "files": 53
+        },
+        {
+          "boundary": "scripts",
+          "depth": 0,
+          "files": 1
+        },
+        {
+          "boundary": "sdk",
+          "depth": 0,
+          "files": 10
+        },
+        {
+          "boundary": "treasury",
+          "depth": 0,
+          "files": 12
+        },
+        {
+          "boundary": "types",
+          "depth": 0,
+          "files": 10
+        },
+        {
+          "boundary": "vault",
+          "depth": 0,
+          "files": 15
+        },
+        {
+          "boundary": "verify",
+          "depth": 0,
+          "files": 40
+        },
+        {
+          "boundary": "witness",
+          "depth": 0,
+          "files": 42
+        }
+      ],
+      "runs": [
+        "packages/attestia/bundle-dts.mjs",
+        "scripts/check-site-version.mjs",
+        "packages/attestia/tests/",
+        "packages/chain-observer/tests/chains.test.ts",
+        "packages/chain-observer/tests/error-ux.test.ts",
+        "packages/chain-observer/tests/evm/",
+        "packages/chain-observer/tests/finality.test.ts",
+        "packages/chain-observer/tests/profiles.test.ts",
+        "packages/chain-observer/tests/registry.test.ts",
+        "packages/chain-observer/tests/retry.test.ts",
+        "packages/chain-observer/tests/solana/",
+        "packages/chain-observer/tests/xrpl-evm/",
+        "packages/chain-observer/tests/xrpl/",
+        "packages/event-store/tests/catalog.test.ts",
+        "packages/event-store/tests/corruption-recovery.test.ts",
+        "packages/event-store/tests/hash-chain-property.test.ts",
+        "packages/event-store/tests/hash-chain.test.ts",
+        "packages/event-store/tests/in-memory-store.test.ts",
+        "packages/event-store/tests/jsonl-recovery-hardening.test.ts",
+        "packages/event-store/tests/jsonl-store.test.ts",
+        "packages/event-store/tests/migration-roundtrip.test.ts",
+        "packages/event-store/tests/snapshot-integrity.test.ts",
+        "packages/event-store/tests/snapshot-store-hardening.test.ts",
+        "packages/event-store/tests/snapshot-store.test.ts",
+        "packages/event-store/tests/telemetry.test.ts",
+        "packages/event-store/tests/torn-tail-resume.test.ts",
+        "packages/ledger/tests/",
+        "packages/node/tests/app-lifecycle.test.ts",
+        "packages/node/tests/attestation.test.ts",
+        "packages/node/tests/audit-log.test.ts",
+        "packages/node/tests/body-limit.test.ts",
+        "packages/node/tests/config-fuzz.test.ts",
+        "packages/node/tests/config.test.ts",
+        "packages/node/tests/edge-cases/",
+        "packages/node/tests/events.test.ts",
+        "packages/node/tests/export.test.ts",
+        "packages/node/tests/health-deep.test.ts",
+        "packages/node/tests/health.test.ts",
+        "packages/node/tests/idempotency-store.test.ts",
+        "packages/node/tests/intents.test.ts",
+        "packages/node/tests/main-auth-posture.test.ts",
+        "packages/node/tests/metrics-collector.test.ts",
+        "packages/node/tests/middleware/",
+        "packages/node/tests/pagination.test.ts",
+        "packages/node/tests/persistence/",
+        "packages/node/tests/pilot/",
+        "packages/node/tests/routes/",
+        "packages/node/tests/tenant-registry.test.ts",
+        "packages/node/tests/verify.test.ts",
+        "packages/node/tests/zod-schemas.test.ts",
+        "packages/proof/tests/",
+        "packages/reconciler/tests/",
+        "packages/registrum/tests/attestation/",
+        "packages/registrum/tests/dual-witness.test.ts",
+        "packages/registrum/tests/error-ux.test.ts",
+        "packages/registrum/tests/helpers-and-validation.test.ts",
+        "packages/registrum/tests/invariants-helpers.test.ts",
+        "packages/registrum/tests/invariants.test.ts",
+        "packages/registrum/tests/observability.test.ts",
+        "packages/registrum/tests/parity/identity.parity.test.ts",
+        "packages/registrum/tests/parity/lineage.parity.test.ts",
+        "packages/registrum/tests/parity/metadata.parity.test.ts",
+        "packages/registrum/tests/parity/ordering.parity.test.ts",
+        "packages/registrum/tests/parity/persistence.parity.test.ts",
+        "packages/registrum/tests/parity/registry-mode.parity.test.ts",
+        "packages/registrum/tests/persistence/",
+        "packages/registrum/tests/predicate-parser.test.ts",
+        "packages/registrum/tests/predicate-validator.test.ts",
+        "packages/registrum/tests/property.test.ts",
+        "packages/registrum/tests/registry.test.ts",
+        "packages/registrum/tests/stage-c-hardening.test.ts",
+        "packages/registrum/tests/violation-detail.test.ts",
+        "packages/sdk/tests/",
+        "packages/treasury/tests/",
+        "packages/types/tests/",
+        "packages/vault/tests/",
+        "packages/verify/tests/compliance/",
+        "packages/verify/tests/consensus-distinct-identity.test.ts",
+        "packages/verify/tests/consensus-weak-quorum.test.ts",
+        "packages/verify/tests/cross-chain-conservation-decimals.test.ts",
+        "packages/verify/tests/cross-chain-invariants.test.ts",
+        "packages/verify/tests/global-state-hash.test.ts",
+        "packages/verify/tests/multi-chain-replay.test.ts",
+        "packages/verify/tests/observability-and-degradation.test.ts",
+        "packages/verify/tests/replay.test.ts",
+        "packages/verify/tests/report-formatter.test.ts",
+        "packages/verify/tests/sla/",
+        "packages/verify/tests/state-bundle.test.ts",
+        "packages/verify/tests/verification-consensus.test.ts",
+        "packages/verify/tests/verifier-node.test.ts",
+        "packages/verify/tests/verifier-telemetry.test.ts",
+        "packages/witness/tests/canonicalization.test.ts",
+        "packages/witness/tests/governance/",
+        "packages/witness/tests/memo-encoder.test.ts",
+        "packages/witness/tests/payload.test.ts",
+        "packages/witness/tests/retry.test.ts",
+        "packages/witness/tests/secret-provider.test.ts",
+        "packages/witness/tests/submitter-idempotency.test.ts",
+        "packages/witness/tests/submitter-mocked.test.ts",
+        "packages/witness/tests/submitter-resilience.test.ts",
+        "packages/witness/tests/submitter-telemetry.test.ts",
+        "packages/witness/tests/submitter.test.ts",
+        "packages/witness/tests/timeout.test.ts",
+        "packages/witness/tests/verifier-mocked.test.ts",
+        "packages/witness/tests/verifier.test.ts",
+        "packages/witness/tests/witness-mocked.test.ts",
+        "packages/witness/tests/witness.test.ts"
+      ],
+      "runsCount": 107,
+      "runsMore": 198,
+      "sends": [
+        "uploads coverage to Codecov"
+      ],
+      "stages": [],
+      "triggers": [
+        "on a pull request to main",
+        "on a push to main touching 13 paths",
+        "or by hand"
+      ],
+      "untracked": "packages/attestia/dist/, which is not tracked"
+    },
     {
       "builds": [
         "packages/attestia/src/chain-observer.ts",
@@ -268,22 +554,22 @@
         {
           "boundary": "node",
           "depth": 0,
-          "files": 93
+          "files": 96
         },
         {
           "boundary": "proof",
           "depth": 0,
-          "files": 14
+          "files": 15
         },
         {
           "boundary": "reconciler",
           "depth": 0,
-          "files": 20
+          "files": 21
         },
         {
           "boundary": "registrum",
           "depth": 0,
-          "files": 52
+          "files": 56
         },
         {
           "boundary": "root",
@@ -293,7 +579,7 @@
         {
           "boundary": "sdk",
           "depth": 0,
-          "files": 10
+          "files": 12
         },
         {
           "boundary": "treasury",
@@ -308,7 +594,7 @@
         {
           "boundary": "vault",
           "depth": 0,
-          "files": 16
+          "files": 17
         },
         {
           "boundary": "verify",
@@ -427,22 +713,22 @@
         {
           "boundary": "node",
           "depth": 0,
-          "files": 93
+          "files": 96
         },
         {
           "boundary": "proof",
           "depth": 0,
-          "files": 14
+          "files": 15
         },
         {
           "boundary": "reconciler",
           "depth": 0,
-          "files": 20
+          "files": 21
         },
         {
           "boundary": "registrum",
           "depth": 0,
-          "files": 52
+          "files": 56
         },
         {
           "boundary": "root",
@@ -452,7 +738,7 @@
         {
           "boundary": "sdk",
           "depth": 0,
-          "files": 10
+          "files": 12
         },
         {
           "boundary": "treasury",
@@ -467,7 +753,7 @@
         {
           "boundary": "vault",
           "depth": 0,
-          "files": 16
+          "files": 17
         },
         {
           "boundary": "verify",
@@ -512,6 +798,7 @@
         "packages/node/tests/attestation.test.ts",
         "packages/node/tests/audit-log.test.ts",
         "packages/node/tests/body-limit.test.ts",
+        "packages/node/tests/config-fuzz.test.ts",
         "packages/node/tests/config.test.ts",
         "packages/node/tests/edge-cases/",
         "packages/node/tests/events.test.ts",
@@ -536,6 +823,7 @@
         "packages/registrum/tests/dual-witness.test.ts",
         "packages/registrum/tests/error-ux.test.ts",
         "packages/registrum/tests/helpers-and-validation.test.ts",
+        "packages/registrum/tests/invariants-helpers.test.ts",
         "packages/registrum/tests/invariants.test.ts",
         "packages/registrum/tests/observability.test.ts",
         "packages/registrum/tests/parity/identity.parity.test.ts",
@@ -545,9 +833,12 @@
         "packages/registrum/tests/parity/persistence.parity.test.ts",
         "packages/registrum/tests/parity/registry-mode.parity.test.ts",
         "packages/registrum/tests/persistence/",
+        "packages/registrum/tests/predicate-parser.test.ts",
+        "packages/registrum/tests/predicate-validator.test.ts",
         "packages/registrum/tests/property.test.ts",
         "packages/registrum/tests/registry.test.ts",
         "packages/registrum/tests/stage-c-hardening.test.ts",
+        "packages/registrum/tests/violation-detail.test.ts",
         "packages/sdk/tests/",
         "packages/treasury/tests/",
         "packages/types/tests/",
@@ -584,8 +875,8 @@
         "packages/witness/tests/witness-mocked.test.ts",
         "packages/witness/tests/witness.test.ts"
       ],
-      "runsCount": 102,
-      "runsMore": 188,
+      "runsCount": 107,
+      "runsMore": 198,
       "sends": [
         "publishes @mcptoolshop/attestia to npm",
         "creates a GitHub release",
@@ -594,237 +885,6 @@
       "stages": [],
       "triggers": [
         "when a tag matching `v*` is pushed",
-        "or by hand"
-      ],
-      "untracked": "packages/attestia/dist/, which is not tracked"
-    },
-    {
-      "builds": [
-        "packages/attestia/src/chain-observer.ts",
-        "packages/attestia/src/event-store.ts",
-        "packages/attestia/src/index.ts",
-        "packages/attestia/src/ledger.ts",
-        "packages/attestia/src/proof.ts",
-        "packages/attestia/src/reconciler.ts",
-        "packages/attestia/src/registrum.ts",
-        "packages/attestia/src/sdk.ts",
-        "packages/attestia/src/treasury.ts",
-        "packages/attestia/src/types.ts",
-        "packages/attestia/src/vault.ts",
-        "packages/attestia/src/verify.ts",
-        "packages/attestia/src/witness.ts",
-        "packages/chain-observer/src/",
-        "packages/demo/src/",
-        "packages/event-store/src/",
-        "packages/ledger/src/",
-        "packages/node/src/",
-        "packages/proof/src/",
-        "packages/reconciler/src/",
-        "packages/registrum/src/",
-        "packages/sdk/src/",
-        "packages/treasury/src/",
-        "packages/types/src/",
-        "packages/vault/src/",
-        "packages/verify/src/",
-        "packages/witness/src/"
-      ],
-      "checks": [],
-      "checksCount": 0,
-      "checksMore": 0,
-      "file": ".github/workflows/ci.yml",
-      "id": ".github/workflows/ci.yml",
-      "landings": [],
-      "name": "CI",
-      "pushes": false,
-      "reach": [
-        {
-          "boundary": "attestia",
-          "depth": 0,
-          "files": 15
-        },
-        {
-          "boundary": "chain-observer",
-          "depth": 0,
-          "files": 43
-        },
-        {
-          "boundary": "demo",
-          "depth": 0,
-          "files": 2
-        },
-        {
-          "boundary": "event-store",
-          "depth": 0,
-          "files": 21
-        },
-        {
-          "boundary": "ledger",
-          "depth": 0,
-          "files": 12
-        },
-        {
-          "boundary": "node",
-          "depth": 0,
-          "files": 90
-        },
-        {
-          "boundary": "proof",
-          "depth": 0,
-          "files": 12
-        },
-        {
-          "boundary": "reconciler",
-          "depth": 0,
-          "files": 18
-        },
-        {
-          "boundary": "registrum",
-          "depth": 0,
-          "files": 49
-        },
-        {
-          "boundary": "sdk",
-          "depth": 0,
-          "files": 8
-        },
-        {
-          "boundary": "treasury",
-          "depth": 0,
-          "files": 12
-        },
-        {
-          "boundary": "types",
-          "depth": 0,
-          "files": 10
-        },
-        {
-          "boundary": "vault",
-          "depth": 0,
-          "files": 14
-        },
-        {
-          "boundary": "verify",
-          "depth": 0,
-          "files": 40
-        },
-        {
-          "boundary": "witness",
-          "depth": 0,
-          "files": 42
-        }
-      ],
-      "runs": [
-        "packages/attestia/bundle-dts.mjs",
-        "packages/attestia/tests/",
-        "packages/chain-observer/tests/chains.test.ts",
-        "packages/chain-observer/tests/error-ux.test.ts",
-        "packages/chain-observer/tests/evm/",
-        "packages/chain-observer/tests/finality.test.ts",
-        "packages/chain-observer/tests/profiles.test.ts",
-        "packages/chain-observer/tests/registry.test.ts",
-        "packages/chain-observer/tests/retry.test.ts",
-        "packages/chain-observer/tests/solana/",
-        "packages/chain-observer/tests/xrpl-evm/",
-        "packages/chain-observer/tests/xrpl/",
-        "packages/event-store/tests/catalog.test.ts",
-        "packages/event-store/tests/corruption-recovery.test.ts",
-        "packages/event-store/tests/hash-chain-property.test.ts",
-        "packages/event-store/tests/hash-chain.test.ts",
-        "packages/event-store/tests/in-memory-store.test.ts",
-        "packages/event-store/tests/jsonl-recovery-hardening.test.ts",
-        "packages/event-store/tests/jsonl-store.test.ts",
-        "packages/event-store/tests/migration-roundtrip.test.ts",
-        "packages/event-store/tests/snapshot-integrity.test.ts",
-        "packages/event-store/tests/snapshot-store-hardening.test.ts",
-        "packages/event-store/tests/snapshot-store.test.ts",
-        "packages/event-store/tests/telemetry.test.ts",
-        "packages/event-store/tests/torn-tail-resume.test.ts",
-        "packages/ledger/tests/",
-        "packages/node/tests/app-lifecycle.test.ts",
-        "packages/node/tests/attestation.test.ts",
-        "packages/node/tests/audit-log.test.ts",
-        "packages/node/tests/body-limit.test.ts",
-        "packages/node/tests/config.test.ts",
-        "packages/node/tests/edge-cases/",
-        "packages/node/tests/events.test.ts",
-        "packages/node/tests/export.test.ts",
-        "packages/node/tests/health-deep.test.ts",
-        "packages/node/tests/health.test.ts",
-        "packages/node/tests/idempotency-store.test.ts",
-        "packages/node/tests/intents.test.ts",
-        "packages/node/tests/main-auth-posture.test.ts",
-        "packages/node/tests/metrics-collector.test.ts",
-        "packages/node/tests/middleware/",
-        "packages/node/tests/pagination.test.ts",
-        "packages/node/tests/persistence/",
-        "packages/node/tests/pilot/",
-        "packages/node/tests/routes/",
-        "packages/node/tests/tenant-registry.test.ts",
-        "packages/node/tests/verify.test.ts",
-        "packages/node/tests/zod-schemas.test.ts",
-        "packages/proof/tests/",
-        "packages/reconciler/tests/",
-        "packages/registrum/tests/attestation/",
-        "packages/registrum/tests/dual-witness.test.ts",
-        "packages/registrum/tests/error-ux.test.ts",
-        "packages/registrum/tests/helpers-and-validation.test.ts",
-        "packages/registrum/tests/invariants.test.ts",
-        "packages/registrum/tests/observability.test.ts",
-        "packages/registrum/tests/parity/identity.parity.test.ts",
-        "packages/registrum/tests/parity/lineage.parity.test.ts",
-        "packages/registrum/tests/parity/metadata.parity.test.ts",
-        "packages/registrum/tests/parity/ordering.parity.test.ts",
-        "packages/registrum/tests/parity/persistence.parity.test.ts",
-        "packages/registrum/tests/parity/registry-mode.parity.test.ts",
-        "packages/registrum/tests/persistence/",
-        "packages/registrum/tests/property.test.ts",
-        "packages/registrum/tests/registry.test.ts",
-        "packages/registrum/tests/stage-c-hardening.test.ts",
-        "packages/sdk/tests/",
-        "packages/treasury/tests/",
-        "packages/types/tests/",
-        "packages/vault/tests/",
-        "packages/verify/tests/compliance/",
-        "packages/verify/tests/consensus-distinct-identity.test.ts",
-        "packages/verify/tests/consensus-weak-quorum.test.ts",
-        "packages/verify/tests/cross-chain-conservation-decimals.test.ts",
-        "packages/verify/tests/cross-chain-invariants.test.ts",
-        "packages/verify/tests/global-state-hash.test.ts",
-        "packages/verify/tests/multi-chain-replay.test.ts",
-        "packages/verify/tests/observability-and-degradation.test.ts",
-        "packages/verify/tests/replay.test.ts",
-        "packages/verify/tests/report-formatter.test.ts",
-        "packages/verify/tests/sla/",
-        "packages/verify/tests/state-bundle.test.ts",
-        "packages/verify/tests/verification-consensus.test.ts",
-        "packages/verify/tests/verifier-node.test.ts",
-        "packages/verify/tests/verifier-telemetry.test.ts",
-        "packages/witness/tests/canonicalization.test.ts",
-        "packages/witness/tests/governance/",
-        "packages/witness/tests/memo-encoder.test.ts",
-        "packages/witness/tests/payload.test.ts",
-        "packages/witness/tests/retry.test.ts",
-        "packages/witness/tests/secret-provider.test.ts",
-        "packages/witness/tests/submitter-idempotency.test.ts",
-        "packages/witness/tests/submitter-mocked.test.ts",
-        "packages/witness/tests/submitter-resilience.test.ts",
-        "packages/witness/tests/submitter-telemetry.test.ts",
-        "packages/witness/tests/submitter.test.ts",
-        "packages/witness/tests/timeout.test.ts",
-        "packages/witness/tests/verifier-mocked.test.ts",
-        "packages/witness/tests/verifier.test.ts",
-        "packages/witness/tests/witness-mocked.test.ts",
-        "packages/witness/tests/witness.test.ts"
-      ],
-      "runsCount": 101,
-      "runsMore": 187,
-      "sends": [
-        "uploads coverage to Codecov"
-      ],
-      "stages": [],
-      "triggers": [
-        "on a pull request to main",
-        "on a push to main touching 13 paths",
         "or by hand"
       ],
       "untracked": "packages/attestia/dist/, which is not tracked"
@@ -856,7 +916,30 @@
       ],
       "stages": [],
       "triggers": [
-        "on a push to main touching 2 paths",
+        "on a push to main touching 3 paths",
+        "or by hand"
+      ]
+    },
+    {
+      "checks": [],
+      "checksCount": 0,
+      "checksMore": 0,
+      "file": ".github/workflows/scorecard.yml",
+      "id": ".github/workflows/scorecard.yml",
+      "landings": [],
+      "name": "OpenSSF Scorecard",
+      "pushes": false,
+      "reach": [],
+      "runs": [],
+      "runsCount": 0,
+      "runsMore": 0,
+      "sends": [
+        "uploads a SARIF report to code scanning"
+      ],
+      "stages": [],
+      "triggers": [
+        "on a `branch_protection_rule` event",
+        "on a schedule (`13 18 * * 1`), Monday at 18:13 UTC",
         "or by hand"
       ]
     },
@@ -958,15 +1041,15 @@
   ],
   "engine": "1.28.0",
   "generated": [],
-  "generatedAt": "2026-12-05T20:43:51.471Z",
+  "generatedAt": "2026-12-10T16:05:05.101Z",
   "limits": [
-    "5 writes and 7 reads use paths built at run time and are not named here.",
+    "5 writes and 8 reads use paths built at run time and are not named here.",
     "1 write goes to places this repository does not track, so it is not listed as generated.",
-    "6 writes and 66 reads go to a path their caller passes, not to this repository.",
+    "6 writes and 67 reads go to a path their caller passes, not to this repository.",
     "There is a docker-compose.yml that no workflow runs; what deploys from it does so from outside this repository, and is not on this page.",
     "Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window."
   ],
-  "mainDoor": ".github/workflows/docker.yml",
+  "mainDoor": ".github/workflows/ci.yml",
   "partLabels": {
     ".github": ".github",
     "assets": "assets",
@@ -994,108 +1077,8 @@
   },
   "parts": 23,
   "readers": [],
-  "repo": "mcp-tool-shop-org/attestia",
-  "sequences": [
-    {
-      "entry": "main",
-      "file": "packages/node/src/main.ts",
-      "inner": [
-        {
-          "file": "packages/node/src/app.ts",
-          "name": "createApp",
-          "part": "node",
-          "partLabel": "node",
-          "phrase": "`createApp`",
-          "steps": [
-            {
-              "name": "requestIdMiddleware",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`requestIdMiddleware`"
-            },
-            {
-              "name": "loggerMiddleware",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`loggerMiddleware`"
-            },
-            {
-              "name": "metricsMiddleware",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`metricsMiddleware`"
-            },
-            {
-              "name": "createErrorHandler",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`createErrorHandler`"
-            },
-            {
-              "name": "createHealthRoutes",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`createHealthRoutes`"
-            },
-            {
-              "name": "authMiddleware",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`authMiddleware`"
-            },
-            {
-              "name": "createMetricsRoute",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`createMetricsRoute`"
-            },
-            {
-              "name": "createPublicVerifyRoutes",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`createPublicVerifyRoutes`"
-            },
-            {
-              "name": "createPublicProofRoutes",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`createPublicProofRoutes`"
-            },
-            {
-              "name": "createPublicComplianceRoutes",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`createPublicComplianceRoutes`"
-            },
-            {
-              "name": "createPublicOpenApiRoutes",
-              "part": "node",
-              "partLabel": "node",
-              "phrase": "`createPublicOpenApiRoutes`"
-            }
-          ]
-        }
-      ],
-      "part": "node",
-      "partLabel": "node",
-      "phrase": "`main`",
-      "steps": [
-        {
-          "count": 3,
-          "name": null,
-          "part": "node",
-          "partLabel": "node",
-          "phrase": "`config.ts`"
-        },
-        {
-          "name": "createApp",
-          "part": "node",
-          "partLabel": "node",
-          "phrase": "`createApp`"
-        }
-      ]
-    }
-  ],
+  "repo": "mcp-tool-shop-org/Attestia",
+  "sequences": [],
   "startDoor": ".github/workflows/ci.yml",
   "startHere": [
     ".github/workflows/ci.yml",
@@ -1104,24 +1087,24 @@
   ],
   "summary": null,
   "summaryFrom": null,
-  "testFiles": 197,
+  "testFiles": 207,
   "testedBy": {
     "attestia": 9,
     "chain-observer": 32,
     "demo": 0,
     "event-store": 17,
-    "ledger": 40,
-    "node": 46,
-    "proof": 10,
-    "reconciler": 25,
-    "registrum": 44,
+    "ledger": 41,
+    "node": 49,
+    "proof": 11,
+    "reconciler": 26,
+    "registrum": 48,
     "scripts": 0,
-    "sdk": 6,
+    "sdk": 8,
     "treasury": 10,
     "types": 124,
-    "vault": 11,
+    "vault": 12,
     "verify": 30,
-    "witness": 34
+    "witness": 35
   },
   "testedCodeParts": 16,
   "unnamedWrites": 5,

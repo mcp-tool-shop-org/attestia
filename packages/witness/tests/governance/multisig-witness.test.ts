@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { generateSeed, deriveKeypair, deriveAddress } from "ripple-keypairs";
-import { MultiSigWitness } from "../../src/governance/multisig-witness.js";
+import { MultiSigWitness, MultiSigRequiredError } from "../../src/governance/multisig-witness.js";
 import { GovernanceStore } from "../../src/governance/governance-store.js";
 import type { MultiSigWitnessConfig } from "../../src/governance/multisig-witness.js";
 import type { MultiSigConfig } from "../../src/governance/multisig-submitter.js";
@@ -191,6 +191,55 @@ describe("MultiSigWitness", () => {
       expect(() => new MultiSigWitness({})).toThrow(
         "requires either governance config or singleSignerConfig",
       );
+    });
+
+    it("fails closed in production profile when governance is omitted", () => {
+      expect(
+        () =>
+          new MultiSigWitness({
+            singleSignerConfig: makeSingleConfig(),
+            profile: "production",
+          }),
+      ).toThrow(MultiSigRequiredError);
+    });
+
+    it("fails closed when NODE_ENV=production and governance is omitted", () => {
+      const prev = process.env["NODE_ENV"];
+      process.env["NODE_ENV"] = "production";
+      try {
+        expect(
+          () =>
+            new MultiSigWitness({
+              singleSignerConfig: makeSingleConfig(),
+            }),
+        ).toThrow(MultiSigRequiredError);
+      } finally {
+        if (prev === undefined) {
+          delete process.env["NODE_ENV"];
+        } else {
+          process.env["NODE_ENV"] = prev;
+        }
+      }
+    });
+
+    it("permits single-signer fallback in production only with explicit allowSingleSignerFallback: true", () => {
+      const witness = new MultiSigWitness({
+        singleSignerConfig: makeSingleConfig(),
+        profile: "production",
+        allowSingleSignerFallback: true,
+      });
+      expect(witness.getMode()).toBe("single");
+    });
+
+    it("uses multisig mode in production profile when governance config is provided", () => {
+      const witness = new MultiSigWitness({
+        governance: {
+          multiSigConfig: makeMultiSigConfig(),
+          store: makeGovernanceStore(),
+        },
+        profile: "production",
+      });
+      expect(witness.getMode()).toBe("multisig");
     });
   });
 

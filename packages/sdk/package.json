@@ -33,7 +33,8 @@
   "author": "mcp-tool-shop",
   "license": "MIT",
   "dependencies": {
-    "@attestia/types": "workspace:*"
+    "@attestia/types": "workspace:*",
+    "json-canonicalize": "^2.0.0"
   },
   "devDependencies": {
     "@attestia/node": "workspace:*",
