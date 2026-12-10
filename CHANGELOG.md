@@ -6,6 +6,29 @@ All notable changes to Attestia, organized by development phase.
 
 ## [Unreleased]
 
+## [2.1.7] - 2026-12-10
+
+### Security
+
+- **Ed25519 asymmetric request signing (`attestia-request-v1`)** ([#53](https://github.com/mcp-tool-shop-org/attestia/pull/53)):
+  - Added `attestia-request-v1` Ed25519 request signing and verification across `@attestia/node` (`ED25519_KEYS`, `SIGNED_REQUESTS_MODE=optional|enforce|enforce-all`, RFC 8785 JCS body verification, ±300 s timestamp window, pluggable 600 s `ReplayStore`, body actor-to-signer binding) and `@attestia/sdk` (`signRequest`, `signingKey` option).
+- **Fail-closed production multi-sig witness default** ([#53](https://github.com/mcp-tool-shop-org/attestia/pull/53)):
+  - `MultiSigWitness` now throws `MultiSigRequiredError` in production profiles (`NODE_ENV=production` / `production: true`) unless `governance` is configured or `allowSingleSignerFallback: true` is explicitly opted in.
+- **Hardened TLS Compose template** ([#53](https://github.com/mcp-tool-shop-org/attestia/pull/53)):
+  - Added `docker-compose.tls.yml` and `Caddyfile.tls` terminating TLS 1.2/1.3 with HSTS/CSP/X-Content-Type-Options/X-Frame-Options headers and isolating `@attestia/node` on an `internal: true` Docker network.
+- **Per-file SPDX headers & governance documentation** ([#54](https://github.com/mcp-tool-shop-org/attestia/pull/54)):
+  - Added `scripts/check-spdx.mjs` enforcing `Copyright (c) 2026 MCP Tool Shop` and `SPDX-License-Identifier: MIT` across all 427 tracked `.ts`/`.mjs` files in CI.
+  - Added `MAINTAINERS.md` and `GOVERNANCE.md`, and updated `CONTRIBUTING.md` and `SECURITY.md` for OpenSSF Silver/Gold & OSPS Baseline Level 2 readiness.
+
+### Fixed
+
+- **Dynamic landing-page version binding** ([#52](https://github.com/mcp-tool-shop-org/attestia/pull/52)): bound `site/src/site-config.ts` to root `package.json`, triggered `pages.yml` on `package.json`, and added `scripts/check-site-version.mjs` CI drift guard.
+- **Monorepo publish surface hygiene**: marked internal inlined `@attestia/*` workspace packages `"private": true` so `shipcheck pack` Gate H verifies only the published `@mcptoolshop/attestia` bundle tarball.
+
+### Docs
+
+- Synced `README.md`, Starlight handbook (`index.md`, `reference.md`, `whats-new.md`), `site/src/site-config.ts`, and all 7 translated READMEs for `v2.1.7` (`2,696` tests).
+
 ## [2.1.6] - 2026-12-08
 
 ### Security

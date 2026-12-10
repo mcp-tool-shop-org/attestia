@@ -1,6 +1,7 @@
 {
   "name": "@attestia/ledger",
   "version": "0.2.2",
+  "private": true,
   "description": "Append-only double-entry ledger engine for Attestia",
   "type": "module",
   "main": "dist/index.js",

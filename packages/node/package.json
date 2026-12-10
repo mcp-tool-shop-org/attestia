@@ -1,12 +1,13 @@
 {
   "name": "@attestia/node",
   "version": "0.2.4",
+  "private": true,
+  "description": "Attestia HTTP service â€” REST API for intent lifecycle, reconciliation, and attestation",
   "files": [
     "dist",
     "README.md",
     "LICENSE"
   ],
-  "description": "Attestia HTTP service \u00e2\u20ac\u201d REST API for intent lifecycle, reconciliation, and attestation",
   "type": "module",
   "main": "dist/main.js",
   "types": "dist/main.d.ts",

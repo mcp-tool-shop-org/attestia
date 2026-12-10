@@ -1,12 +1,13 @@
 {
   "name": "@attestia/vault",
   "version": "0.2.2",
+  "private": true,
+  "description": "Personal Vault â€” multi-chain observation, envelope budgeting, intent-based allocation",
   "files": [
     "dist",
     "README.md",
     "LICENSE"
   ],
-  "description": "Personal Vault \u00e2\u20ac\u201d multi-chain observation, envelope budgeting, intent-based allocation",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -28,5 +29,6 @@
     "fast-check": "^4.5.3",
     "typescript": "^5.3.0",
     "vitest": "^4.1.12"
-  }
+  },
+  "license": "MIT"
 }

@@ -1,12 +1,13 @@
 {
   "name": "@attestia/witness",
   "version": "0.2.2",
+  "private": true,
+  "description": "XRPL attestation witness â€” writes reconciliation proofs on-chain as payment memos",
   "files": [
     "dist",
     "README.md",
     "LICENSE"
   ],
-  "description": "XRPL attestation witness \u00e2\u20ac\u201d writes reconciliation proofs on-chain as payment memos",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

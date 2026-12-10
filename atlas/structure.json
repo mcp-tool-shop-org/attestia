@@ -160,7 +160,7 @@
           "sequences": []
         },
         {
-          "hash": "974f57e6a363309fd2edb12493286147aecd3de03afc01f92c00f24432cd0dd2",
+          "hash": "14661182a5e4d88e76a8f873ca4ad639b5b782eb18bb9c2bcb920eddbd91128a",
           "path": "packages/attestia/package.json"
         },
         {
@@ -470,7 +470,7 @@
           "path": "packages/chain-observer/README.md"
         },
         {
-          "hash": "0c418e4737d0d0cf037a102c7a59eb02ad3e49b8c9ca271513cc72d65da9c219",
+          "hash": "957ae4b12452437f0e1dd1444241cb3727964c0305b8758c44235397ef399fdb",
           "path": "packages/chain-observer/package.json"
         },
         {
@@ -2760,7 +2760,7 @@
           "path": "packages/event-store/README.md"
         },
         {
-          "hash": "ea74e6541d6f6ebd7077f56b7631e8fa272f05de0093ae29450553c32cb9d605",
+          "hash": "6ad486f31ec7228d6c9d3fd88c11c0fa75e6c5ce448604a5d41fe6dd4b254df8",
           "path": "packages/event-store/package.json"
         },
         {
@@ -4236,7 +4236,7 @@
           "path": "packages/ledger/README.md"
         },
         {
-          "hash": "c058d82cc985f7a3002a6ac192534597991d8cd4d84d276d1f6ea58f4f8c35e4",
+          "hash": "03dd5a0f86cde0a3a36e3665bef175361239bd0f012482e1a8330a13ab183cd9",
           "path": "packages/ledger/package.json"
         },
         {
@@ -5102,7 +5102,7 @@
           "path": "packages/node/docs/curl-examples.md"
         },
         {
-          "hash": "042b41b70b19ebb532ccac0e039cce141edfd6064410c307c1a46bcb5537ade6",
+          "hash": "7793cd45cd0f4324eed88cf70da172555d656da71f79d205972403055a3e05e9",
           "path": "packages/node/package.json"
         },
         {
@@ -9879,7 +9879,7 @@
           "path": "packages/proof/README.md"
         },
         {
-          "hash": "e47ecb9298a3ddd73e5277b75d7bf17b9bf176a6ed48d0372ea3603caf0a7894",
+          "hash": "132c02aa7ed4cc95c67fc7a4d0b3294e2a21abd208e04f1fa2ec8a346f460201",
           "path": "packages/proof/package.json"
         },
         {
@@ -10473,7 +10473,7 @@
           "path": "packages/reconciler/README.md"
         },
         {
-          "hash": "fdb554333edae9968482675962d3ce36d0a8cdd50d371ffcae06026d290d0300",
+          "hash": "1b6087856e359536e87d714ba05859ee26cb00350f6018f70a53c71a93a0d1bf",
           "path": "packages/reconciler/package.json"
         },
         {
@@ -11583,7 +11583,7 @@
           "path": "packages/registrum/invariants/registry.json"
         },
         {
-          "hash": "c8c587d22c73d4ba13db45e597afad75ad83fa28e2adbbf345db0b0c0263aa72",
+          "hash": "ac040f331ad61e7e7b7cf4e2014d893100b9e9c1c6bd077a4c2b99c1d37d9628",
           "path": "packages/registrum/package.json"
         },
         {
@@ -14041,7 +14041,7 @@
           "path": "ARCHITECTURE.md"
         },
         {
-          "hash": "83bbccba71b92ee611015c06424087a28b7c2da73bf3ca25407773f1dd89e801",
+          "hash": "c0279cf20ff031b6388098236c38bbf0ffa302acaf01e6af49f1abebba24e70d",
           "path": "CHANGELOG.md"
         },
         {
@@ -14097,35 +14097,35 @@
           "path": "PILOT_SCOPE.md"
         },
         {
-          "hash": "8e3e5c4326726a98de75c70556c63946d91b4f283667dab2bfaf0c07535c36e3",
+          "hash": "f5c6f2ee8e1394e0b12406da284a730da692c5da8b24f1583ac0a921e7864ff9",
           "path": "README.es.md"
         },
         {
-          "hash": "8f85261260e869e8260a0f53495498412034687e170518000f28a01ab33d6a12",
+          "hash": "a537bba70418891c4bbb762ff80794eb7a52817fe8a8007faa2965dd85f05952",
           "path": "README.fr.md"
         },
         {
-          "hash": "7d49440bbb7d3c6970fae115327067e6082df5af405e27c887a7a445837b9854",
+          "hash": "60d2cd9f1b8f1e1581874a9ed2eebc3095760aa88f343e334c05139cb5a4ef21",
           "path": "README.hi.md"
         },
         {
-          "hash": "d29b8a1fc3ab5a81e2ba41ee3e7650775c1d3f39a2ece1123ec556d09e8fbb1e",
+          "hash": "a2dfe10aa1205c92b2ff13abc3e90341b71e2c3753f22b0904064c5ebbc4ab22",
           "path": "README.it.md"
         },
         {
-          "hash": "25cdbfbd6786dea283051d52c234114e5b5f38b9ba8a7edba17f89afb535d71d",
+          "hash": "942bd4d741c8443189a97699666efceaea7d0e2491effb904654c50e367ef4ab",
           "path": "README.ja.md"
         },
         {
-          "hash": "cc7d0a280277626198279d47c30795f729e982daeaa428616b4467df6e789feb",
+          "hash": "ab0fa6747cb1c423e2c76e0c8b32ed341f887c30b6b6647d9184f2aad3dbd061",
           "path": "README.md"
         },
         {
-          "hash": "4e89e0964bffa426fcf26da19a8603cd79e82eae3a8fa27559fd5e6223a7b9ee",
+          "hash": "25a48e00f085c4ea39569db9b04f3a9ebea0394d2a7f15d7536c8481d6b084a7",
           "path": "README.pt-BR.md"
         },
         {
-          "hash": "f821f27c0aadfbd7aab400aca2e50f2cacc14463459c7fd2d0d4a46749807d53",
+          "hash": "7096cdaa3be8fa0961e7bf60855b150f181164acaef09c7053e6155bf4c7aa9a",
           "path": "README.zh.md"
         },
         {
@@ -14177,7 +14177,7 @@
           "path": "docker-compose.yml"
         },
         {
-          "hash": "88d2b508c5bb233df6cc3e60d20de2a57f1022ce9f8b42c5ea962703e6d0f7ea",
+          "hash": "646c51b8647a91bf60aa7f4218ec46ba45d8bfd6542d61ffc6ff9b5ce5262118",
           "path": "package.json"
         },
         {
@@ -14287,7 +14287,7 @@
           "path": "packages/sdk/README.md"
         },
         {
-          "hash": "374b9215a49faf73bac8654b18cfd1c023ebb770ac89ce38ad2e485ef80a2920",
+          "hash": "bffdf657e3e65879f3ec0bee298be93eafb6299f096c0e9d837f4e4726087a27",
           "path": "packages/sdk/package.json"
         },
         {
@@ -14868,7 +14868,7 @@
           "path": "site/src/content/docs/handbook/getting-started.md"
         },
         {
-          "hash": "d778ffafe0025e731521587aae224bd4ce8d604c175cd397aa8f4f3357ab64f1",
+          "hash": "03d6171609a98b289bd6ea2716f13a6ef1bd7e5a45572a45a581c88711d48943",
           "path": "site/src/content/docs/handbook/index.md"
         },
         {
@@ -14876,11 +14876,11 @@
           "path": "site/src/content/docs/handbook/principles.md"
         },
         {
-          "hash": "2dc125f8f1703adf38b7e97a588f1639947017fd1bb7e160f51afa8be8d82427",
+          "hash": "672f5f4dd5a0bfaaf05c8a9ccb34af41c47dfc52cfa01d5dc8b161cc19176d6a",
           "path": "site/src/content/docs/handbook/reference.md"
         },
         {
-          "hash": "762f69163a65689f4a6a48cd235a024502c6346d37752a183111356ddf6ef44c",
+          "hash": "9fbffc40f894ad228d2952d426fb849fbb804bc8ab69ac2b24f695e05733dd3f",
           "path": "site/src/content/docs/handbook/whats-new.md"
         },
         {
@@ -14989,7 +14989,7 @@
         },
         {
           "constantOnly": true,
-          "hash": "6a006c347d2b97c4d663f9566c34e7e2eaf473b37c0cf3396e9ce20e80a9cee4",
+          "hash": "0953416853c6058ee8f40feab22592b1bf6c8d753d16e6101a927251ade58a6b",
           "importNames": [
             {
               "form": "import",
@@ -15110,7 +15110,7 @@
           "path": "packages/treasury/README.md"
         },
         {
-          "hash": "c8d7582f9619b6aaa13670d363777136f75a01366967ac01bcd4edd6b30ab312",
+          "hash": "830c7ab6e3de59a838c9c7e3042775eebdbcbd276c057b5184f7e0a01553e9da",
           "path": "packages/treasury/package.json"
         },
         {
@@ -16275,7 +16275,7 @@
           "path": "packages/types/README.md"
         },
         {
-          "hash": "ca8666b130ef3a01def6c357057a92c88fbc159dcdf1e3d85f33190b3b88c075",
+          "hash": "901c80e7e9a989f71f32cc621622cf00731c3e6eb773729fb98a1b8bd1386b46",
           "path": "packages/types/package.json"
         },
         {
@@ -16486,7 +16486,7 @@
           "path": "packages/vault/README.md"
         },
         {
-          "hash": "4c4f46dc9f43a0b4b36398199d3dd3839ce31775ee3e5f2ddb0d5ff7cf7d8028",
+          "hash": "416beb0e9a6c97fd98cd4bb772907b144575e599b3b9d3bb6148b2e7a6e6b23d",
           "path": "packages/vault/package.json"
         },
         {
@@ -17779,7 +17779,7 @@
           "path": "packages/verify/README.md"
         },
         {
-          "hash": "cd5126f1cf41819db9cf3e7d2b69fc01b3e03e7efbcdf13e51d5870aeea6e7ec",
+          "hash": "70f1bd12278139784f579edd1840da082754bf838965453b4028b5301d92f49f",
           "path": "packages/verify/package.json"
         },
         {
@@ -20050,7 +20050,7 @@
           "path": "packages/witness/README.md"
         },
         {
-          "hash": "7f9f7f43fc29651c74b0b37ec97f014847057efdef41b0230bae19636d62713d",
+          "hash": "ded9d0b42c4cfe8ad6d80feb93476260910cc0b84ea9ff4d5bc8fa8daf751e30",
           "path": "packages/witness/package.json"
         },
         {
@@ -27042,7 +27042,7 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "fb0ac1e39330eb1b2a3071dbae49e6124ac156b0",
+    "commit": "d3e4f5513d2847c3dcfa26e2bb97375767b96b7f",
     "tracked": 620
   },
   "landings": [
@@ -27226,18 +27226,19 @@
       "private": true,
       "role": "root",
       "roleFrom": "the root manifest",
-      "version": "2.1.6"
+      "version": "2.1.7"
     },
     {
       "name": "@mcptoolshop/attestia",
       "path": "packages/attestia/package.json",
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
-      "version": "2.1.6"
+      "version": "2.1.7"
     },
     {
       "name": "@attestia/chain-observer",
       "path": "packages/chain-observer/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.3"
@@ -27253,6 +27254,7 @@
     {
       "name": "@attestia/event-store",
       "path": "packages/event-store/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.3"
@@ -27260,6 +27262,7 @@
     {
       "name": "@attestia/ledger",
       "path": "packages/ledger/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.2"
@@ -27267,6 +27270,7 @@
     {
       "name": "@attestia/node",
       "path": "packages/node/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.4"
@@ -27274,6 +27278,7 @@
     {
       "name": "@attestia/proof",
       "path": "packages/proof/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.2"
@@ -27281,6 +27286,7 @@
     {
       "name": "@attestia/reconciler",
       "path": "packages/reconciler/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.2"
@@ -27288,6 +27294,7 @@
     {
       "name": "@attestia/registrum",
       "path": "packages/registrum/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.2"
@@ -27295,6 +27302,7 @@
     {
       "name": "@attestia/sdk",
       "path": "packages/sdk/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.2"
@@ -27302,6 +27310,7 @@
     {
       "name": "@attestia/treasury",
       "path": "packages/treasury/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.2"
@@ -27309,6 +27318,7 @@
     {
       "name": "@attestia/types",
       "path": "packages/types/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.2"
@@ -27316,6 +27326,7 @@
     {
       "name": "@attestia/vault",
       "path": "packages/vault/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.2"
@@ -27323,6 +27334,7 @@
     {
       "name": "@attestia/verify",
       "path": "packages/verify/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.2"
@@ -27330,6 +27342,7 @@
     {
       "name": "@attestia/witness",
       "path": "packages/witness/package.json",
+      "private": true,
       "role": "member",
       "roleFrom": "packages in pnpm-workspace.yaml",
       "version": "0.2.2"
@@ -28907,7 +28920,7 @@
       "name": "@mcptoolshop/attestia",
       "purl": "pkg:npm/%40mcptoolshop/attestia",
       "repository": "https://github.com/mcp-tool-shop-org/attestia",
-      "version": "2.1.6"
+      "version": "2.1.7"
     }
   ],
   "submodules": [],

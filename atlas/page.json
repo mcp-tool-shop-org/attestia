@@ -126,41 +126,33 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 3,
+      "added": 0,
       "assigned": 0,
-      "changed": 429,
+      "changed": 28,
       "moved": 0,
-      "parts": 19,
+      "parts": 16,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
-        "kind": "door",
-        "sentence": "CI now also runs scripts/check-spdx.mjs.",
-        "subjects": [
-          ".github/workflows/ci.yml",
-          "scripts/check-spdx.mjs"
-        ]
-      },
-      {
         "kind": "counts",
-        "sentence": "3 files added and 429 changed content, across 19 parts.",
+        "sentence": "Nothing structural changed since 2026-12-10; 28 files changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "abafa62115212d30f6297c736e625fd1d60e40e7",
-      "generatedAt": "2026-12-10T16:05:05.101Z"
+      "commit": "fb0ac1e39330eb1b2a3071dbae49e6124ac156b0",
+      "generatedAt": "2026-12-10T17:06:46.847Z"
     },
-    "unchanged": false
+    "unchanged": true
   },
   "changesTogether": [],
   "changesTogetherNote": [
     "Window: 180 days; a pair counts from 3 shared commits, since 0 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 0,
-  "commit": "fb0ac1e39330eb1b2a3071dbae49e6124ac156b0",
+  "commit": "d3e4f5513d2847c3dcfa26e2bb97375767b96b7f",
   "defaultBranch": "main",
   "derived": "23 parts, mostly TypeScript (424 files), JavaScript (5), CSS (2) and Astro (1). Work enters through 6 doors; CI, Publish to GHCR and Release each reach 16 parts, and CI is followed because a pull request goes through it. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.",
   "doors": [
@@ -986,7 +978,7 @@
   ],
   "engine": "1.28.0",
   "generated": [],
-  "generatedAt": "2026-12-10T17:06:46.847Z",
+  "generatedAt": "2026-12-10T19:22:33.195Z",
   "limits": [
     "6 writes and 9 reads use paths built at run time and are not named here.",
     "1 write goes to places this repository does not track, so it is not listed as generated.",

@@ -1,6 +1,7 @@
 {
   "name": "@attestia/chain-observer",
   "version": "0.2.3",
+  "private": true,
   "description": "Multi-chain read-only observation layer for Attestia",
   "type": "module",
   "main": "dist/index.js",
