@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Stage C amend for @attestia/reconciler:
  * - B-RVP-002 defensive: Reconciler.reconcile returns its completed report even

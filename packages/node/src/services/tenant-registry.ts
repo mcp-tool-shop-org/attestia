@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * TenantRegistry — Maps tenant IDs to isolated AttestiaService instances.
  *

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 import { describe, it, expect } from "vitest";
 import { isState, isTransition, toInvariantInput } from "../src/registrar.js";
 import {

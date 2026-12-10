@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * SolanaObserver fails closed on integers above 2^53 - 1.
  *

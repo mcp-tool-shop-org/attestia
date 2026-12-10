@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * A-WIT-001 — multi-sig idempotency hash must be the COMBINED multisign() blob
  * hash, not a per-signer signing hash.

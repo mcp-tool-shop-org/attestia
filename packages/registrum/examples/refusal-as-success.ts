@@ -1,4 +1,6 @@
 #!/usr/bin/env npx ts-node
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Refusal as Success — Minimal Runnable Example
  *

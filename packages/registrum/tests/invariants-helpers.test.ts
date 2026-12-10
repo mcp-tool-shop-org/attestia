@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Unit tests for the invariant-registry lookups and the engine-agnostic input
  * normalizers (getState / getTransition) reached through invariant predicates.

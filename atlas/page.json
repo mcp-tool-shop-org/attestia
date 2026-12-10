@@ -126,91 +126,32 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 18,
+      "added": 3,
       "assigned": 0,
-      "changed": 57,
+      "changed": 429,
       "moved": 0,
-      "parts": 18,
+      "parts": 19,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
         "kind": "door",
-        "sentence": "CI now also runs packages/node/tests/config-fuzz.test.ts, packages/registrum/tests/invariants-helpers.test.ts, packages/registrum/tests/predicate-parser.test.ts and 3 more.",
+        "sentence": "CI now also runs scripts/check-spdx.mjs.",
         "subjects": [
           ".github/workflows/ci.yml",
-          "packages/node/tests/config-fuzz.test.ts",
-          "packages/registrum/tests/invariants-helpers.test.ts",
-          "packages/registrum/tests/predicate-parser.test.ts",
-          "packages/registrum/tests/predicate-validator.test.ts",
-          "packages/registrum/tests/violation-detail.test.ts",
-          "scripts/check-site-version.mjs"
+          "scripts/check-spdx.mjs"
         ]
-      },
-      {
-        "kind": "door",
-        "sentence": "Deploy site to GitHub Pages's push trigger now also names `package.json`.",
-        "subjects": [
-          ".github/workflows/pages.yml"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "Release now also runs packages/node/tests/config-fuzz.test.ts, packages/registrum/tests/invariants-helpers.test.ts, packages/registrum/tests/predicate-parser.test.ts and 2 more.",
-        "subjects": [
-          ".github/workflows/release.yml",
-          "packages/node/tests/config-fuzz.test.ts",
-          "packages/registrum/tests/invariants-helpers.test.ts",
-          "packages/registrum/tests/predicate-parser.test.ts",
-          "packages/registrum/tests/predicate-validator.test.ts",
-          "packages/registrum/tests/violation-detail.test.ts"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "And 1 more change to a door.",
-        "subjects": []
-      },
-      {
-        "kind": "landing",
-        "sentence": "package.json is now also read by scripts/check-site-version.mjs and site/src/site-config.ts.",
-        "subjects": [
-          "package.json",
-          "scripts/check-site-version.mjs",
-          "site/src/site-config.ts"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "packages/attestia/package.json is now also read by scripts/check-site-version.mjs.",
-        "subjects": [
-          "packages/attestia/package.json",
-          "scripts/check-site-version.mjs"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "site/src/content/docs/handbook/index.md is now read by scripts/check-site-version.mjs.",
-        "subjects": [
-          "site/src/content/docs/handbook/index.md",
-          "scripts/check-site-version.mjs"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "And 2 more new writers and readers of places.",
-        "subjects": []
       },
       {
         "kind": "counts",
-        "sentence": "18 files added and 57 changed content, across 18 parts.",
+        "sentence": "3 files added and 429 changed content, across 19 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "e1927a7564831fe090f61f3e1ddf7ff5f392d9cb",
-      "generatedAt": "2026-12-05T20:43:51.471Z"
+      "commit": "abafa62115212d30f6297c736e625fd1d60e40e7",
+      "generatedAt": "2026-12-10T16:05:05.101Z"
     },
     "unchanged": false
   },
@@ -219,9 +160,9 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 0 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 0,
-  "commit": "abafa62115212d30f6297c736e625fd1d60e40e7",
+  "commit": "fb0ac1e39330eb1b2a3071dbae49e6124ac156b0",
   "defaultBranch": "main",
-  "derived": "23 parts, mostly TypeScript (424 files), JavaScript (4), CSS (2) and Astro (1). Work enters through 6 doors; CI, Publish to GHCR and Release each reach 16 parts, and CI is followed because a pull request goes through it. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.",
+  "derived": "23 parts, mostly TypeScript (424 files), JavaScript (5), CSS (2) and Astro (1). Work enters through 6 doors; CI, Publish to GHCR and Release each reach 16 parts, and CI is followed because a pull request goes through it. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.",
   "doors": [
     {
       "builds": [
@@ -260,6 +201,9 @@
       "id": ".github/workflows/ci.yml",
       "landings": [],
       "name": "CI",
+      "programs": [
+        "git"
+      ],
       "pushes": false,
       "reach": [
         {
@@ -310,7 +254,7 @@
         {
           "boundary": "scripts",
           "depth": 0,
-          "files": 1
+          "files": 2
         },
         {
           "boundary": "sdk",
@@ -346,6 +290,7 @@
       "runs": [
         "packages/attestia/bundle-dts.mjs",
         "scripts/check-site-version.mjs",
+        "scripts/check-spdx.mjs",
         "packages/attestia/tests/",
         "packages/chain-observer/tests/chains.test.ts",
         "packages/chain-observer/tests/error-ux.test.ts",
@@ -452,8 +397,8 @@
         "packages/witness/tests/witness-mocked.test.ts",
         "packages/witness/tests/witness.test.ts"
       ],
-      "runsCount": 107,
-      "runsMore": 198,
+      "runsCount": 108,
+      "runsMore": 199,
       "sends": [
         "uploads coverage to Codecov"
       ],
@@ -1041,9 +986,9 @@
   ],
   "engine": "1.28.0",
   "generated": [],
-  "generatedAt": "2026-12-10T16:05:05.101Z",
+  "generatedAt": "2026-12-10T17:06:46.847Z",
   "limits": [
-    "5 writes and 8 reads use paths built at run time and are not named here.",
+    "6 writes and 9 reads use paths built at run time and are not named here.",
     "1 write goes to places this repository does not track, so it is not listed as generated.",
     "6 writes and 67 reads go to a path their caller passes, not to this repository.",
     "There is a docker-compose.yml that no workflow runs; what deploys from it does so from outside this repository, and is not on this page.",
@@ -1107,7 +1052,7 @@
     "witness": 35
   },
   "testedCodeParts": 16,
-  "unnamedWrites": 5,
+  "unnamedWrites": 6,
   "unread": [],
   "unreadFiles": 0,
   "unreadNote": [],

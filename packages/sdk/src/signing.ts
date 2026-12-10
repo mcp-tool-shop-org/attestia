@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * @attestia/sdk — Ed25519 Signed HTTP Request helpers (`attestia-request-v1`).
  *

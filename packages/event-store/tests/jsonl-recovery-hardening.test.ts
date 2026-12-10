@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Stage-C hardening tests for JsonlEventStore (B-LES-001 / 002 / 007 / 008).
  *

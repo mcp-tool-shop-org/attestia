@@ -1,26 +1,19 @@
 # Attestia: how it works
 
-Mapped at 2026-12-10 from commit abafa62 by Atlas 1.28.0.
+Mapped at 2026-12-10 from commit fb0ac1e by Atlas 1.28.0.
 
 ## What this is
 
-23 parts, mostly TypeScript (424 files), JavaScript (4), CSS (2) and Astro (1). Work enters through 6 doors; CI, Publish to GHCR and Release each reach 16 parts, and CI is followed because a pull request goes through it. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.
+23 parts, mostly TypeScript (424 files), JavaScript (5), CSS (2) and Astro (1). Work enters through 6 doors; CI, Publish to GHCR and Release each reach 16 parts, and CI is followed because a pull request goes through it. It publishes @mcptoolshop/attestia to npm and a container image. It deploys a site to GitHub Pages. People import @mcptoolshop/attestia.
 
-## What changed since 2026-12-05 (e1927a7)
+## What changed since 2026-12-10 (abafa62)
 
-- CI now also runs packages/node/tests/config-fuzz.test.ts, packages/registrum/tests/invariants-helpers.test.ts, packages/registrum/tests/predicate-parser.test.ts and 3 more.
-- Deploy site to GitHub Pages's push trigger now also names `package.json`.
-- Release now also runs packages/node/tests/config-fuzz.test.ts, packages/registrum/tests/invariants-helpers.test.ts, packages/registrum/tests/predicate-parser.test.ts and 2 more.
-- And 1 more change to a door.
-- package.json is now also read by scripts/check-site-version.mjs and site/src/site-config.ts.
-- packages/attestia/package.json is now also read by scripts/check-site-version.mjs.
-- site/src/content/docs/handbook/index.md is now read by scripts/check-site-version.mjs.
-- And 2 more new writers and readers of places.
-- 18 files added and 57 changed content, across 18 parts.
+- CI now also runs scripts/check-spdx.mjs.
+- 3 files added and 429 changed content, across 19 parts.
 
 ## What comes in
 
-1. **CI.** On a pull request to main; on a push to main touching 13 paths; or by hand. Runs packages/attestia/bundle-dts.mjs, scripts/check-site-version.mjs, packages/attestia/tests/ and 198 more; builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 195 more.
+1. **CI.** On a pull request to main; on a push to main touching 13 paths; or by hand. Runs packages/attestia/bundle-dts.mjs, scripts/check-site-version.mjs, scripts/check-spdx.mjs and 199 more; builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 195 more.
 2. **Publish to GHCR.** When a release is published; on a `workflow_call` event; or by hand. Runs packages/attestia/bundle-dts.mjs and packages/node/src/main.ts; builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 195 more; packs package.json, packages/, packages/attestia/package.json and 17 more into an image.
 3. **Release.** When a tag matching `v*` is pushed; or by hand. Runs packages/attestia/bundle-dts.mjs, packages/node/src/main.ts, packages/attestia/tests/ and 198 more; builds packages/attestia/src/chain-observer.ts, packages/attestia/src/event-store.ts, packages/attestia/src/index.ts and 195 more; packs package.json, packages/, packages/attestia/package.json and 17 more into an image.
 4. **Deploy site to GitHub Pages.** On a push to main touching 3 paths; or by hand. Runs site/astro.config.mjs and site/src/.
@@ -29,9 +22,10 @@ Mapped at 2026-12-10 from commit abafa62 by Atlas 1.28.0.
 
 ## What happens through CI
 
-1. The workflow runs packages/attestia/bundle-dts.mjs and packages/attestia/tests/ in attestia, scripts/check-site-version.mjs in scripts, 22 files in chain-observer, 13 files in event-store, packages/ledger/tests/ in ledger, and 157 files in 10 more parts; it builds 13 files in attestia, packages/chain-observer/src/ in chain-observer, packages/demo/src/ in demo, packages/event-store/src/ in event-store, packages/ledger/src/ in ledger, and 148 files in 10 more parts.
+1. The workflow runs packages/attestia/bundle-dts.mjs and packages/attestia/tests/ in attestia, scripts/check-site-version.mjs and scripts/check-spdx.mjs in scripts, 22 files in chain-observer, 13 files in event-store, packages/ledger/tests/ in ledger, and 157 files in 10 more parts; it builds 13 files in attestia, packages/chain-observer/src/ in chain-observer, packages/demo/src/ in demo, packages/event-store/src/ in event-store, packages/ledger/src/ in ledger, and 148 files in 10 more parts.
 2. It writes to packages/attestia/dist/, which is not tracked.
-3. It uploads coverage to Codecov.
+3. It runs git.
+4. It uploads coverage to Codecov.
 
 ## Who reads the results
 
@@ -87,7 +81,7 @@ Nothing in this repository writes to a tracked place this map can see.
 
 ## Hand-authored
 
-People write .github/, docs/, resources/, the repository root, site/ and specs/. The data in assets/ is written by no code this map names; 5 writes with paths built at run time may land here.
+People write .github/, docs/, resources/, the repository root, site/ and specs/. The data in assets/ is written by no code this map names; 6 writes with paths built at run time may land here.
 
 ## Where to start
 
@@ -97,7 +91,7 @@ Read those in order to follow one pull request end to end.
 
 ## What this map cannot see
 
-- 5 writes and 8 reads use paths built at run time and are not named here.
+- 6 writes and 9 reads use paths built at run time and are not named here.
 - 1 write goes to places this repository does not track, so it is not listed as generated.
 - 6 writes and 67 reads go to a path their caller passes, not to this repository.
 - There is a docker-compose.yml that no workflow runs; what deploys from it does so from outside this repository, and is not on this page.

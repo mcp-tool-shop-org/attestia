@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Tests for asymmetric Ed25519 request signing (`attestia-request-v1`) on @attestia/node.
  */

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Bundle smoke test — verifies every subpath re-export resolves and exposes
  * its key public symbols. Runs against source (the workspace deps resolve via

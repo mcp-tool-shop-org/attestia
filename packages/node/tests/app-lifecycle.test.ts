@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Tests for AppInstance lifecycle — dispose() releases store resources
  * (B-NODE-001/002/003).

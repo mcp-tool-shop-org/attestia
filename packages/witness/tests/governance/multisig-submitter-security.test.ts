@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * D3-A-004 — wallet/address binding on connect.
  * D3-A-002 — multi-sig idempotency / replay guard under retry.

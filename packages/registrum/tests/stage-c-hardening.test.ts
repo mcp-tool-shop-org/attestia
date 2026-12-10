@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Stage C hardening tests (RT-B-001..005, 007, 008, 009).
  *

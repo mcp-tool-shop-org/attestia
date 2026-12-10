@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * @attestia/treasury — Org Treasury: deterministic payroll,
  * DAO distributions, dual-gate funding, double-entry ledger.

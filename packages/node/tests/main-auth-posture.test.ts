@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Tests for the production auth posture gate (A-NODE-001) and the secured
  * /metrics wiring (A-NODE-002).

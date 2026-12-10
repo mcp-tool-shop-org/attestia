@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * EVM Observer — Read-only Ethereum/EVM chain observer.
  *

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * @solana/web3.js is NOT mocked here. A local JSON-RPC server answers the real
  * Connection, so these tests see exactly the value types the library hands back

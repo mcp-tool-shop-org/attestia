@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Regression & edge-case tests for resuming after a torn tail (crash recovery).
  *
