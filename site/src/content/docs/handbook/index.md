@@ -30,9 +30,9 @@ This handbook is organized into six sections:
 
 | Metric | Value |
 |--------|-------|
-| Version | 2.1.3 |
+| Version | 2.1.6 |
 | Packages | 15 |
-| Tests | 2,605 |
+| Tests | 2,680 |
 | Coverage | 94.9–100% statements per package |
 | License | MIT |
 | Chain support | XRPL, Ethereum, Solana, L2s |

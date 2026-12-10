@@ -1,4 +1,5 @@
 import type { SiteConfig } from '@mcptoolshop/site-theme';
+import rootPkg from '../../package.json';
 
 export const config: SiteConfig = {
   title: 'Attestia',
@@ -9,7 +10,7 @@ export const config: SiteConfig = {
   footerText: 'MIT Licensed — built by <a href="https://mcp-tool-shop.github.io/" style="color:var(--color-muted);text-decoration:underline">mcp-tool-shop</a>',
 
   hero: {
-    badge: 'v2.1.3 · 15 packages · 2,605 tests',
+    badge: `v${rootPkg.version} · 15 packages · 2,680 tests`,
     headline: 'Attestia',
     headlineAccent: 'proof that it happened.',
     description: 'Structural governance, deterministic accounting, and human-approved intent — unified across chains, organizations, and individuals. We don\'t move your money. We prove what happened.',
@@ -17,7 +18,7 @@ export const config: SiteConfig = {
     secondaryCta: { href: 'handbook/', label: 'Read the Handbook' },
     previews: [
       { label: 'Flow', code: 'Intent → Approve → Execute → Verify' },
-      { label: 'Test', code: 'pnpm test  # 2,597 tests, all green' },
+      { label: 'Test', code: 'pnpm test  # 2,680 tests, all green' },
       { label: 'Attest', code: 'XRPL witnesses. Ethereum settles.' },
     ],
   },
@@ -57,18 +58,18 @@ export const config: SiteConfig = {
       columns: ['Package', 'Tests', 'Purpose'],
       rows: [
         ['@attestia/types', '75', 'Shared domain types (zero deps)'],
-        ['@attestia/registrum', '368', 'Constitutional governance — 11 invariants, dual-witness'],
-        ['@attestia/ledger', '156', 'Append-only double-entry engine'],
-        ['@attestia/chain-observer', '295', 'Multi-chain read-only observation (EVM + XRPL + Solana + L2s)'],
-        ['@attestia/vault', '91', 'Personal vault — portfolios, budgets, intents'],
+        ['@attestia/registrum', '423', 'Constitutional governance — 11 invariants, dual-witness'],
+        ['@attestia/ledger', '157', 'Append-only double-entry engine'],
+        ['@attestia/chain-observer', '306', 'Multi-chain read-only observation (EVM + XRPL + Solana + L2s)'],
+        ['@attestia/vault', '93', 'Personal vault — portfolios, budgets, intents'],
         ['@attestia/treasury', '109', 'Org treasury — payroll, distributions, funding gates'],
-        ['@attestia/reconciler', '98', '3D cross-system matching + Registrum attestation'],
+        ['@attestia/reconciler', '104', '3D cross-system matching + Registrum attestation'],
         ['@attestia/witness', '295', 'XRPL on-chain attestation, multi-sig governance, retry'],
         ['@attestia/verify', '273', 'Replay verification, compliance evidence, SLA enforcement'],
         ['@attestia/event-store', '263', 'Append-only event persistence, JSONL, hash chain, 34 event types, crash recovery'],
-        ['@attestia/proof', '94', 'Merkle trees, inclusion proofs, attestation proof packaging'],
+        ['@attestia/proof', '99', 'Merkle trees, inclusion proofs, attestation proof packaging'],
         ['@attestia/sdk', '115', 'Typed HTTP client SDK for external consumers'],
-        ['@attestia/node', '362', 'Hono REST API — 57 endpoints, auth, multi-tenancy'],
+        ['@attestia/node', '365', 'Hono REST API — 57 endpoints, auth, multi-tenancy'],
       ],
     },
     {
@@ -78,7 +79,7 @@ export const config: SiteConfig = {
       cards: [
         { title: 'Build & test', code: `pnpm install          # Install all dependencies
 pnpm build            # Build all packages
-pnpm test             # Run all tests (2,597)
+pnpm test             # Run all tests (2,680)
 pnpm test:coverage    # Run with coverage reporting
 pnpm typecheck        # Type-check all packages` },
         { title: 'XRPL integration', code: `docker compose up -d              # Start standalone rippled
