@@ -5,7 +5,12 @@ sidebar:
   order: 5
 ---
 
-This page covers the 2.1 releases through **2.1.7**. The full list is in the repository's [CHANGELOG.md](https://github.com/mcp-tool-shop-org/attestia/blob/main/CHANGELOG.md).
+This page covers the 2.1–2.2 releases through **2.2.0**. The full list is in the repository's [CHANGELOG.md](https://github.com/mcp-tool-shop-org/attestia/blob/main/CHANGELOG.md).
+
+## 2.2.0: Cognate event source & stored-event Merkle leaf hashing
+
+- **Cognate producer domain (`@attestia/types`, `@attestia/event-store`):** `EventMetadata.source` and `isEventMetadata` accept `"cognate"` as a first-class producer domain so `EventCatalog` can index and query Cognate AI-governance events directly (`catalog.listBySource("cognate")`).
+- **Deterministic stored-event leaf hashing (`@attestia/proof`, `@mcptoolshop/attestia/proof`):** Exported `hashStoredEventLeaf` and `StoredEventLeafInput` to bind the append-only event store envelope and payload into an RFC 8785 + SHA-256 Merkle leaf while keeping `hashAttestation` byte-identical.
 
 ## 2.1.7: Ed25519 signed requests, fail-closed multi-sig, TLS Compose, and SPDX governance
 

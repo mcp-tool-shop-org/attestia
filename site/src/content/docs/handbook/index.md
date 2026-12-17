@@ -30,7 +30,7 @@ This handbook is organized into six sections:
 
 | Metric | Value |
 |--------|-------|
-| Version | 2.1.7 |
+| Version | 2.2.0 |
 | Packages | 15 |
 | Tests | 2,696 |
 | Coverage | 91.0–100% statements per package |
