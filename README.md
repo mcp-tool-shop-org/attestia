@@ -135,7 +135,7 @@ No step is optional. No step is automated away.
 
 ## Status
 
-Version 2.1.7. 15 workspace packages, 2,693 tests in CI plus 3 bundle smoke tests (2,696 total), 91.0–100% statement coverage per package, all green. Building in public.
+Version 2.2.0. 15 workspace packages, 2,693 tests in CI plus 3 bundle smoke tests (2,696 total), 91.0–100% statement coverage per package, all green. Building in public.
 
 | Package | Tests | Purpose |
 |---------|-------|---------|
@@ -155,8 +155,9 @@ Version 2.1.7. 15 workspace packages, 2,693 tests in CI plus 3 bundle smoke test
 | `@mcptoolshop/attestia` | 3 | The published npm package: every library above in one bundle, with subpath exports (smoke tests, run by `pnpm test`; CI's coverage run doesn't include them) |
 | `@attestia/demo` | — | Interactive CLI demo — walk through the full Attestia pipeline (private, no tests) |
 
-### What's new in 2.1
+### What's new
 
+- **2.2.0: Cognate event source & stored-event Merkle leaf hashing.** Added `"cognate"` as a first-class `EventMetadata.source` producer domain for `@attestia/event-store` indexing (`catalog.listBySource("cognate")`) and exported `hashStoredEventLeaf` / `StoredEventLeafInput` from `@attestia/proof` (`@mcptoolshop/attestia/proof`) for deterministic RFC 8785 + SHA-256 Merkle leaves over append-only event store envelopes ([#25](https://github.com/mcp-tool-shop-org/attestia/pull/25)).
 - **2.1.7: Ed25519 signed requests, fail-closed multi-sig, TLS Compose, and SPDX governance.** Added asymmetric `attestia-request-v1` Ed25519 request signing across `@attestia/node` (`ED25519_KEYS`, `SIGNED_REQUESTS_MODE`, JCS canonical body verification, replay window, actor binding) and `@attestia/sdk`, made `MultiSigWitness` fail closed with `MultiSigRequiredError` in production unless `governance` is configured, added hardened `docker-compose.tls.yml` + `Caddyfile.tls`, bound `site-config.ts` dynamically to `package.json` (`scripts/check-site-version.mjs`), and added CI-enforced per-file SPDX headers (`scripts/check-spdx.mjs`), `MAINTAINERS.md`, and `GOVERNANCE.md`.
 - **2.1.6: OpenSSF Scorecard & fuzzing expansion.** Hardened all GitHub Actions workflows (`permissions: {}`, SHA-pinned actions, digest-pinned `Dockerfile`), expanded `fast-check` fuzz suites across `proof`, `vault`, `reconciler`, `node`, and `ledger`, and added OpenSSF Scorecard + Best Practices (`#17810`) badges.
 - **2.1.2: crash recovery for the event log.** If a writer is killed partway through a line, `JsonlEventStore` skips the torn last line on reopen, and its first append writes a newline so new events start on a fresh line. The torn fragment stays in the file and is skipped on every load. Events whose `append()` returned are on disk. A damaged event in the middle of the log still makes the store refuse to open (`INTEGRITY_VIOLATION`, with the default `verifyOnLoad: true`). The event-store README says [what holds after a resume](packages/event-store/README.md).

@@ -6,9 +6,11 @@ All notable changes to Attestia, organized by development phase.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-16
+
 ### Added
-- `EventMetadata.source` and `isEventMetadata` accept `"cognate"` as a first-class producer domain alongside `"vault"`, `"treasury"`, `"registrum"`, `"observer"`, and `"external"`, allowing `@attestia/event-store`'s `EventCatalog` to index and query Cognate AI-governance events directly (`catalog.listBySource("cognate")`) without weakening the runtime source guard.
-- `@attestia/proof` (and `@mcptoolshop/attestia/proof`) exports `hashStoredEventLeaf` and `StoredEventLeafInput` to bind the append-only event store envelope (`globalPosition`, `streamId`, `version`, `appendedAt`, `hash`, `previousHash`) together with `event.type`, `event.metadata`, and `event.payload` into a deterministic RFC 8785 + SHA-256 Merkle leaf. Existing `hashAttestation` exports and hashes stay byte-identical.
+- `EventMetadata.source` and `isEventMetadata` accept `"cognate"` as a first-class producer domain alongside `"vault"`, `"treasury"`, `"registrum"`, `"observer"`, and `"external"`, allowing `@attestia/event-store`'s `EventCatalog` to index and query Cognate AI-governance events directly (`catalog.listBySource("cognate")`) without weakening the runtime source guard ([#25](https://github.com/mcp-tool-shop-org/attestia/pull/25)).
+- `@attestia/proof` (and `@mcptoolshop/attestia/proof`) exports `hashStoredEventLeaf` and `StoredEventLeafInput` to bind the append-only event store envelope (`globalPosition`, `streamId`, `version`, `appendedAt`, `hash`, `previousHash`) together with `event.type`, `event.metadata`, and `event.payload` into a deterministic RFC 8785 + SHA-256 Merkle leaf. Existing `hashAttestation` exports and hashes stay byte-identical ([#25](https://github.com/mcp-tool-shop-org/attestia/pull/25)).
 
 ## [2.1.7] - 2026-12-10
 

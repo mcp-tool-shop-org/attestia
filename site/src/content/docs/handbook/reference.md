@@ -9,7 +9,7 @@ This page is the quick-reference for Attestia's 15 packages, the full documentat
 
 ## Package status
 
-Version 2.1.7. 15 workspace packages, 2,693 tests across 13 library packages plus 3 bundle smoke tests (2,696 total), 91.0–100% statement coverage per package. All green. Counts are from CI on Node 22 and 24.
+Version 2.2.0. 15 workspace packages, 2,693 tests across 13 library packages plus 3 bundle smoke tests (2,696 total), 91.0–100% statement coverage per package. All green. Counts are from CI on Node 22 and 24.
 
 | Package | Tests | Purpose |
 |---------|-------|---------|
