@@ -1,6 +1,7 @@
 {
   "name": "@attestia/types",
   "version": "0.2.2",
+  "private": true,
   "description": "Shared domain types for the Attestia stack",
   "type": "module",
   "main": "dist/index.js",
@@ -29,12 +30,12 @@
     "web3",
     "financial-infrastructure"
   ],
-  "author": "mcp-tool-shop-org",
+  "author": "mcp-tool-shop",
   "license": "MIT",
   "devDependencies": {
-    "@vitest/coverage-v8": "^1.6.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "typescript": "^5.3.0",
-    "vitest": "^1.2.0"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=22"

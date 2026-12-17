@@ -1,7 +1,8 @@
 {
   "name": "@attestia/registrum",
   "version": "0.2.2",
-  "description": "Structural registrar \u00e2\u20ac\u201d constitutional governance layer for Attestia",
+  "private": true,
+  "description": "Structural registrar â€” constitutional governance layer for Attestia",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -44,14 +45,14 @@
     "invariants",
     "deterministic"
   ],
-  "author": "mcp-tool-shop-org",
+  "author": "mcp-tool-shop",
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@vitest/coverage-v8": "^1.6.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "fast-check": "^4.5.3",
     "typescript": "^5.3.0",
-    "vitest": "^1.2.0"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=22"

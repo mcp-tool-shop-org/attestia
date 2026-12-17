@@ -1,12 +1,13 @@
 {
   "name": "@attestia/verify",
   "version": "0.2.2",
+  "private": true,
+  "description": "Deterministic replay verification and GlobalStateHash for Attestia",
   "files": [
     "dist",
     "README.md",
     "LICENSE"
   ],
-  "description": "Deterministic replay verification and GlobalStateHash for Attestia",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -27,8 +28,9 @@
   "devDependencies": {
     "@attestia/witness": "workspace:*",
     "@types/node": "^22.0.0",
-    "@vitest/coverage-v8": "^1.6.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "typescript": "^5.3.0",
-    "vitest": "^1.2.0"
-  }
+    "vitest": "^4.1.12"
+  },
+  "license": "MIT"
 }

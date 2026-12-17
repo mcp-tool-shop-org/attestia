@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Durability tests for AttestiaService persistence mode.
  *

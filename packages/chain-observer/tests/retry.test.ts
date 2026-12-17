@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Tests for the shared chain-observer RPC retry helper (PB-WCO-001, PB-WCO-004).
  *

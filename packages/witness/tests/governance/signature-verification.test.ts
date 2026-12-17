@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * D3-A-003 — Cryptographic signature verification before quorum counting.
  *

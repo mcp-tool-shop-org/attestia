@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Compliance Evidence — Architectural vs Verified (D5-A-004).
  *

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * @attestia/node — Configuration.
  *
@@ -8,6 +10,8 @@
 import { dirname } from "node:path";
 import { z } from "zod";
 import type { PersistenceConfig } from "./services/attestia-service.js";
+import { tryDeriveKid } from "./middleware/signature.js";
+import type { Ed25519KeyRecord } from "./types/auth.js";
 
 // =============================================================================
 // Schema
@@ -28,6 +32,10 @@ export const ConfigSchema = z
     API_KEYS: z.string().default(""),
     JWT_SECRET: z.string().optional(),
     JWT_ISSUER: z.string().default("attestia"),
+    ED25519_KEYS: z.string().default(""),
+    SIGNED_REQUESTS_MODE: z
+      .enum(["optional", "enforce", "enforce-all"])
+      .default("optional"),
 
     // Domain defaults
     DEFAULT_CURRENCY: z.string().default("USDC"),
@@ -41,7 +49,7 @@ export const ConfigSchema = z
     WITNESS_ENABLED: z
       .string()
       .transform((v) => v === "true")
-      .default("false"),
+      .default(false),
     WITNESS_URL: z.string().optional(),
     WITNESS_SECRET: z.string().optional(),
     WITNESS_ADDRESS: z.string().optional(),
@@ -63,7 +71,7 @@ export const ConfigSchema = z
       const value = cfg[key];
       if (value === undefined || value.trim() === "") {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: [key],
           message: `${key} is required when WITNESS_ENABLED=true (set it, or set WITNESS_ENABLED=false)`,
         });
@@ -122,7 +130,7 @@ export function parseApiKeys(raw: string): readonly ParsedApiKey[] {
 
     const [key, role, tenantId] = parts as [string, string, string];
 
-    if (key === "") {
+    if (key.trim() === "") {
       throw new Error("API key cannot be empty");
     }
     if (!VALID_ROLES.has(role)) {
@@ -130,7 +138,7 @@ export function parseApiKeys(raw: string): readonly ParsedApiKey[] {
         `Invalid role in API_KEYS entry ${position}. Must be: admin, operator, or viewer`,
       );
     }
-    if (tenantId === "") {
+    if (tenantId.trim() === "") {
       throw new Error("Tenant ID cannot be empty in API_KEYS");
     }
 
@@ -138,6 +146,61 @@ export function parseApiKeys(raw: string): readonly ParsedApiKey[] {
   }
 
   return keys;
+}
+
+// =============================================================================
+// Ed25519 Caller Key Parsing
+// =============================================================================
+
+/**
+ * Parse the ED25519_KEYS env var into structured caller key records.
+ *
+ * Format: "actorId:publicKeyBase64Url:role:tenantId,..."
+ */
+export function parseEd25519Keys(raw: string): readonly Ed25519KeyRecord[] {
+  if (raw.trim() === "") {
+    return [];
+  }
+
+  const records: Ed25519KeyRecord[] = [];
+  for (const [index, entry] of raw.split(",").entries()) {
+    const position = index + 1;
+    const parts = entry.trim().split(":");
+    if (parts.length !== 4) {
+      throw new Error(
+        `Invalid ED25519_KEYS entry ${position}: expected 4 ":"-separated fields (actorId:publicKey:role:tenantId), found ${parts.length}`,
+      );
+    }
+
+    const [actorId, publicKey, role, tenantId] = parts as [string, string, string, string];
+    if (actorId.trim() === "") {
+      throw new Error(`Invalid ED25519_KEYS entry ${position}: actorId cannot be empty`);
+    }
+    const kid = tryDeriveKid(publicKey);
+    if (kid === null) {
+      throw new Error(
+        `Invalid ED25519_KEYS entry ${position}: publicKey must be a 43-character base64url raw 32-byte Ed25519 key`,
+      );
+    }
+    if (!VALID_ROLES.has(role)) {
+      throw new Error(
+        `Invalid role in ED25519_KEYS entry ${position}. Must be: admin, operator, or viewer`,
+      );
+    }
+    if (tenantId.trim() === "") {
+      throw new Error(`Invalid ED25519_KEYS entry ${position}: tenantId cannot be empty`);
+    }
+
+    records.push({
+      actorId,
+      publicKey,
+      kid,
+      role: role as Ed25519KeyRecord["role"],
+      tenantId,
+    });
+  }
+
+  return records;
 }
 
 // =============================================================================

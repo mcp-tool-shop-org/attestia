@@ -9,7 +9,89 @@ All notable changes to Attestia, organized by development phase.
 ### Added
 - `EventMetadata.source` and `isEventMetadata` accept `"cognate"` as a first-class producer domain alongside `"vault"`, `"treasury"`, `"registrum"`, `"observer"`, and `"external"`, allowing `@attestia/event-store`'s `EventCatalog` to index and query Cognate AI-governance events directly (`catalog.listBySource("cognate")`) without weakening the runtime source guard.
 - `@attestia/proof` (and `@mcptoolshop/attestia/proof`) exports `hashStoredEventLeaf` and `StoredEventLeafInput` to bind the append-only event store envelope (`globalPosition`, `streamId`, `version`, `appendedAt`, `hash`, `previousHash`) together with `event.type`, `event.metadata`, and `event.payload` into a deterministic RFC 8785 + SHA-256 Merkle leaf. Existing `hashAttestation` exports and hashes stay byte-identical.
-- Coverage: 96.85% statements/lines across the repository (`36,567 / 37,757`); `@attestia/types` 100% statements/lines/functions and 96.62% branches (floor raised `80 -> 90`); `@attestia/proof` 100% statements/lines/functions and 98.29% branches (floor `95`).
+
+## [2.1.7] - 2026-12-10
+
+### Security
+
+- **Ed25519 asymmetric request signing (`attestia-request-v1`)** ([#53](https://github.com/mcp-tool-shop-org/attestia/pull/53)):
+  - Added `attestia-request-v1` Ed25519 request signing and verification across `@attestia/node` (`ED25519_KEYS`, `SIGNED_REQUESTS_MODE=optional|enforce|enforce-all`, RFC 8785 JCS body verification, ±300 s timestamp window, pluggable 600 s `ReplayStore`, body actor-to-signer binding) and `@attestia/sdk` (`signRequest`, `signingKey` option).
+- **Fail-closed production multi-sig witness default** ([#53](https://github.com/mcp-tool-shop-org/attestia/pull/53)):
+  - `MultiSigWitness` now throws `MultiSigRequiredError` in production profiles (`NODE_ENV=production` / `production: true`) unless `governance` is configured or `allowSingleSignerFallback: true` is explicitly opted in.
+- **Hardened TLS Compose template** ([#53](https://github.com/mcp-tool-shop-org/attestia/pull/53)):
+  - Added `docker-compose.tls.yml` and `Caddyfile.tls` terminating TLS 1.2/1.3 with HSTS/CSP/X-Content-Type-Options/X-Frame-Options headers and isolating `@attestia/node` on an `internal: true` Docker network.
+- **Per-file SPDX headers & governance documentation** ([#54](https://github.com/mcp-tool-shop-org/attestia/pull/54)):
+  - Added `scripts/check-spdx.mjs` enforcing `Copyright (c) 2026 MCP Tool Shop` and `SPDX-License-Identifier: MIT` across all 427 tracked `.ts`/`.mjs` files in CI.
+  - Added `MAINTAINERS.md` and `GOVERNANCE.md`, and updated `CONTRIBUTING.md` and `SECURITY.md` for OpenSSF Silver/Gold & OSPS Baseline Level 2 readiness.
+
+### Fixed
+
+- **Dynamic landing-page version binding** ([#52](https://github.com/mcp-tool-shop-org/attestia/pull/52)): bound `site/src/site-config.ts` to root `package.json`, triggered `pages.yml` on `package.json`, and added `scripts/check-site-version.mjs` CI drift guard.
+- **Monorepo publish surface hygiene**: marked internal inlined `@attestia/*` workspace packages `"private": true` so `shipcheck pack` Gate H verifies only the published `@mcptoolshop/attestia` bundle tarball.
+
+### Docs
+
+- Synced `README.md`, Starlight handbook (`index.md`, `reference.md`, `whats-new.md`), `site/src/site-config.ts`, and all 7 translated READMEs for `v2.1.7` (`2,696` tests).
+
+## [2.1.6] - 2026-12-08
+
+### Security
+- Hardened GitHub Actions workflows (`ci.yml`, `docker.yml`, `pages.yml`, `release.yml`, `scorecard.yml`) with top-level `permissions: {}`, narrowest per-job permissions, `persist-credentials: false`, `--frozen-lockfile`, SHA-pinned actions, and digest-pinned `node:22-slim` in `packages/node/Dockerfile` ([#48](https://github.com/mcp-tool-shop-org/attestia/pull/48), [#49](https://github.com/mcp-tool-shop-org/attestia/pull/49)).
+- Fixed CodeQL `js/clear-text-logging` alerts in `packages/node/src/main.ts` by logging boolean configuration flags instead of env-derived connection values ([#49](https://github.com/mcp-tool-shop-org/attestia/pull/49)).
+- Added `.github/dependabot.yml`, `CONTRIBUTING.md`, updated `SECURITY.md` with advisory links and SLAs, and added OpenSSF Scorecard & Best Practices Passing badges to `README.md` ([#49](https://github.com/mcp-tool-shop-org/attestia/pull/49), [#50](https://github.com/mcp-tool-shop-org/attestia/pull/50)).
+
+### Fixed
+- Expanded `fast-check` fuzz suites across `proof`, `vault`, `reconciler`, `node`, and `ledger`, fixing non-integer/`NaN` bounds handling in `MerkleTree.getProof`, `parseAmount`/`formatAmount`, and whitespace-only `parseApiKeys` fields ([#49](https://github.com/mcp-tool-shop-org/attestia/pull/49)).
+
+## [2.1.5] - 2026-12-06
+
+### Changed
+- Upgraded Vitest and `@vitest/coverage-v8` to `^4.1.12` across workspace packages and cleared esbuild advisory ([#46](https://github.com/mcp-tool-shop-org/attestia/pull/46)).
+- Upgraded `@hono/node-server` to `^2.1.3`, added glob/minimatch overrides, added `workflow_dispatch` fallback, and pinned Atlas 1.28.0.
+
+## [2.1.4] - 2026-12-01
+
+- fix(deps): resolve 27 pnpm audit advisories incl. critical cross-spawn and hono (#39)
+- fix(deps): resolve all 8 npm audit vulnerabilities in site/ (lockfile-only) (#40)
+
+## [2.1.3] - 2026-10-25
+
+### Security
+
+- **Hono and `@hono/node-server` are upgraded in the node server (`@attestia/node` `0.2.4`).** `hono` `^4.13.13` and `@hono/node-server` `^1.19.17` clear 12 moderate and 1 low advisory in the HTTP service and its Docker image. No code change.
+- **`@solana/web3.js` is upgraded to 3.x (`@attestia/chain-observer` `0.2.3`, `@mcptoolshop/attestia`).** Version 3 is built on `@solana/kit` and drops `jayson` and the `uuid` and `stream-json` versions it pinned, so the published bundle no longer carries their advisories. `pnpm audit --prod` reports no vulnerabilities at moderate or high.
+
+### Fixed
+
+- **`SolanaObserver` fails closed on integers above 2^53 − 1.** `@solana/web3.js` 3.x returns slots and parsed-instruction numbers as bigint. A value above `Number.MAX_SAFE_INTEGER` used to lose precision silently when narrowed to a number. It now raises an `ObserverError` with code `RPC_ERROR`, the chain id and a hint (`getStatus` reports it as `errorCode: "RPC_ERROR"`). Results are plain numbers and strings, as before.
+
+### Changed
+
+- The node image is built by the release workflow after the npm publish (#32), so the image tagged `latest` follows each release.
+
+## [2.1.2] - 2026-10-25
+
+### Docs
+
+- **Release docs.** The README, HANDBOOK.md, the handbook and the landing page carry the 2.1.2 version, test counts from CI (2,594 tests, plus the bundle's 3 smoke tests, which CI's coverage run doesn't include), the event-type count (34, which three handbook pages gave as 32) and the 57 REST endpoints, with HANDBOOK.md's endpoint table rebuilt from the routes. The README and a new handbook page say what is new in 2.1. Handbook links that pointed at `/Attestia/` (a 404 on the case-sensitive Pages host) now point at `/attestia/`.
+- Crash recovery is described in HANDBOOK.md and the handbook's architecture page, and the event-store README now says what holds after a resume from a torn tail. HANDBOOK.md no longer lists a corrupt middle line as recovered: by default (`verifyOnLoad: true`), the store refuses to open when a committed event in the middle of the log is damaged (`INTEGRITY_VIOLATION`).
+
+### Fixed
+
+- **`JsonlEventStore` no longer fuses the first post-crash append onto a torn last line (`@attestia/event-store` `0.2.3`).** When a writer crashed mid-write and left a partial final line without a trailing `\n`, reopening the store skipped the torn fragment on load (`parse_error`), but its first `append()` wrote directly onto that unterminated line. The newly appended event was fused onto the torn fragment, so the next load skipped the fused line as `parse_error` (losing the event) and failed closed with `INTEGRITY_VIOLATION` (`globalPosition` gap and `previousHash` mismatch on the following event). `JsonlEventStore` now detects during load when a non-empty file does not end with `\n` and, under the append lock after the external-advance check, writes and `fsync`s a lone `\n` before the first append and emits an `append.repair_newline` (`code: "TORN_TAIL_NEWLINE_REPAIRED"`) telemetry warning. The torn fragment stays on its own skipped line without truncating or rewriting the file.
+
+## [2.1.1] - 2026-10-24
+
+Not published separately; these changes ship in 2.1.2.
+
+### Changed
+
+- **Built-in Zod 4 validation issue wording in `details.issues[].message` and `ConfigError` text.** Built-in constraint messages use Zod 4's phrasing (`"Required"` → `"Invalid input: expected <type>, received undefined"`, `"String must contain …"` → `"Too small: …"`, and `"Invalid enum value …"` → `"Invalid option: …"`). The HTTP error envelope, error codes, issue paths, and every custom refinement message (`WITNESS_*` boot checks and `boundedRecord` entry/byte limits) are unchanged.
+- **Zod 4 reports fewer follow-on issues and rejects non-finite numbers.** After a failed `.int()` check, Zod 4 stops checking that field, so a non-integer `PORT` reports one issue instead of also listing later fields, and a float under `.int().min(1)` gives one issue instead of two. Both still fail with the same code. `z.number()` now rejects `Infinity`; JSON can't carry it, so only direct programmatic calls are affected.
+
+### Security
+
+- **Upgrade `zod` to `^4.6.6` (resolved `4.6.7`) for `GHSA-mrhx-c7xc-m3w5`.** Moves `@attestia/node` and workspace peer resolutions (`viem` / `ox` / `abitype`) off `zod` 3.x to `zod` 4.6.7, adapting `ConfigSchema` (`WITNESS_ENABLED` boolean output default and custom issue code) and `boundedRecord` (`z.record(z.string(), z.unknown())` two-argument signature).
 
 ## [2.1.0] - 2026-10-14
 

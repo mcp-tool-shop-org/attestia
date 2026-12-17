@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Tests for L2 adapter — gas normalization and receipt field extraction.
  */

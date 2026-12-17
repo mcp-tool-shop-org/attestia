@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Intent lifecycle routes.
  *
@@ -58,7 +60,7 @@ export function createIntentRoutes(deps?: IntentRouteDeps): Hono<AppEnv> {
       action: "declare",
       resourceType: "intent",
       resourceId: body.id,
-      actor: "api",
+      actor: c.get("auth")?.identity ?? "api",
     });
 
     setETag(c, intent);
@@ -127,7 +129,7 @@ export function createIntentRoutes(deps?: IntentRouteDeps): Hono<AppEnv> {
       action: "approve",
       resourceType: "intent",
       resourceId: id,
-      actor: "api",
+      actor: c.get("auth")?.identity ?? "api",
     });
 
     setETag(c, intent);
@@ -148,7 +150,7 @@ export function createIntentRoutes(deps?: IntentRouteDeps): Hono<AppEnv> {
       action: "reject",
       resourceType: "intent",
       resourceId: id,
-      actor: "api",
+      actor: c.get("auth")?.identity ?? "api",
     });
 
     setETag(c, intent);
@@ -172,7 +174,7 @@ export function createIntentRoutes(deps?: IntentRouteDeps): Hono<AppEnv> {
       action: "execute",
       resourceType: "intent",
       resourceId: id,
-      actor: "api",
+      actor: c.get("auth")?.identity ?? "api",
     });
 
     setETag(c, intent);
@@ -196,7 +198,7 @@ export function createIntentRoutes(deps?: IntentRouteDeps): Hono<AppEnv> {
       action: "verify",
       resourceType: "intent",
       resourceId: id,
-      actor: "api",
+      actor: c.get("auth")?.identity ?? "api",
     });
 
     setETag(c, intent);

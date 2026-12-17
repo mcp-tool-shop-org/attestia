@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Pilot use case — Monthly payroll reconciliation lifecycle.
  *

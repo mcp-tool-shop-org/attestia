@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Telemetry bridge — wires the `@attestia/types` observability contract into
  * this host's existing pino logger and Prometheus {@link MetricsCollector}.

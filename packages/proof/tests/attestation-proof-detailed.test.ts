@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Detailed Attestation Proof Verification Tests (D5-B-004).
  *

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Tests for constant-time JWT HMAC signature comparison (A-NODE-003, CWE-208).
  *

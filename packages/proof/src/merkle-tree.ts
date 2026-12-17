@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * @attestia/proof — Merkle Tree.
  *
@@ -200,6 +202,7 @@ export class MerkleTree {
   getProof(leafIndex: number): MerkleProof | null {
     if (
       this.root === null ||
+      !Number.isInteger(leafIndex) ||
       leafIndex < 0 ||
       leafIndex >= this.leaves.length
     ) {

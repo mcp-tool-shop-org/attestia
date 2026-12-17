@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Stage C amend (B-RVP-001 observability + B-RVP-003/005 degradation +
  * B-RVP-006 extensibility + B-RVP-009 humanization) for @attestia/verify.

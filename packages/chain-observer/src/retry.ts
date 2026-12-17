@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * @attestia/chain-observer — Shared RPC retry with exponential backoff.
  *

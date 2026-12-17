@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Tests for ETag middleware utilities.
  *
@@ -10,6 +12,7 @@
 
 import { describe, it, expect } from "vitest";
 import { computeETag } from "../../src/middleware/etag.js";
+import { createTestApp, jsonRequest } from "../../tests/setup.js";
 
 describe("computeETag", () => {
   it("returns a deterministic hash for the same object", () => {
@@ -36,8 +39,10 @@ describe("computeETag", () => {
 describe("ETag on intent routes", () => {
   // Integration test: verify ETag header is set on intent GET
   it("GET /api/v1/intents/:id returns ETag header", async () => {
-    // Use the full app for integration
-    const { createTestApp, jsonRequest } = await import("../../tests/setup.js");
+    // Use the full app for integration. The app module graph is imported at
+    // the top of the file (not lazily inside the test) so its cold-load cost —
+    // which grows under v8 coverage instrumentation — is paid during module
+    // collection rather than counting against this test's timeout.
     const { app } = createTestApp();
 
     // Create an intent

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Stage C amend for @attestia/proof:
  * - B-RVP-001 observability: verifyAttestationProof(Detailed) emit a structured

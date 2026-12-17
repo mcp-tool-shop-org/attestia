@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Runtime Dual-Witness Comparator Tests (D1-A-002)
  *

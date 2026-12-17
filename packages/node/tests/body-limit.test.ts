@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Tests for the HTTP body-size limit (A-NODE-005) and bounded open-ended
  * record schemas.

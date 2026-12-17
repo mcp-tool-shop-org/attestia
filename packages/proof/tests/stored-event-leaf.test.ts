@@ -1,3 +1,6 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
+
 /**
  * Stored Event Merkle Leaf Binding Tests (Phase 1 PR 1 — Attestia b)
  *

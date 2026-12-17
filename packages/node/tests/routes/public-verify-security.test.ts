@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Security tests for the public verification routes (A-NODE-004, A-VERIFY-001).
  *

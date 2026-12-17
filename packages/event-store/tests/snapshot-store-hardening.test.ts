@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Stage-C hardening tests for the snapshot stores (B-LES-004 / 005 / 006 / 009).
  *

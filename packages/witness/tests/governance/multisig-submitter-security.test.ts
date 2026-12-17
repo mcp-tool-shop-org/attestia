@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * D3-A-004 — wallet/address binding on connect.
  * D3-A-002 — multi-sig idempotency / replay guard under retry.
@@ -65,14 +67,14 @@ vi.mock("xrpl", async () => {
   const actual = await vi.importActual<typeof import("xrpl")>("xrpl");
   return {
     ...actual,
-    Client: vi.fn().mockImplementation(() => ({
+    Client: vi.fn().mockImplementation(function () { return {
       connect: mockConnect,
       disconnect: mockDisconnect,
       isConnected: mockIsConnected,
       autofill: mockAutofill,
       submitAndWait: mockSubmitAndWait,
       request: mockRequest,
-    })),
+    }; }),
     Wallet: {
       ...actual.Wallet,
       fromSeed: vi.fn().mockImplementation((seed: string) => {

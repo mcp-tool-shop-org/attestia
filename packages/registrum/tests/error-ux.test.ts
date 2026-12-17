@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Error-UX tests (D1-B-001, D1-B-003, D1-B-005).
  *

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * A-WIT-001 — multi-sig idempotency hash must be the COMBINED multisign() blob
  * hash, not a per-signer signing hash.
@@ -74,14 +76,14 @@ vi.mock("xrpl", async () => {
   const actual = await vi.importActual<typeof import("xrpl")>("xrpl");
   return {
     ...actual,
-    Client: vi.fn().mockImplementation(() => ({
+    Client: vi.fn().mockImplementation(function () { return {
       connect: mockConnect,
       disconnect: mockDisconnect,
       isConnected: mockIsConnected,
       autofill: mockAutofill,
       submitAndWait: mockSubmitAndWait,
       request: mockRequest,
-    })),
+    }; }),
     Wallet: {
       ...actual.Wallet,
       fromSeed: vi.fn().mockImplementation((seed: string) => {

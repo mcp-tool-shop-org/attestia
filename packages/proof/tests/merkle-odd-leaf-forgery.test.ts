@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Merkle Odd-Leaf Forgery Tests (A-PROOF-001, CVE-2012-2459 class).
  *

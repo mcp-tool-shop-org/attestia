@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Error-UX feature tests (Feature Pass — observability + error-UX).
  *
@@ -58,13 +60,13 @@ vi.mock("@solana/web3.js", async () => {
   const actual = await vi.importActual("@solana/web3.js");
   return {
     ...actual,
-    Connection: vi.fn(() => ({
+    Connection: vi.fn(function () { return {
       getSlot: solGetSlot,
       getBalance: solGetBalance,
       getParsedTokenAccountsByOwner: vi.fn().mockResolvedValue({ value: [] }),
       getSignaturesForAddress: vi.fn().mockResolvedValue([]),
       getParsedTransactions: vi.fn().mockResolvedValue([]),
-    })),
+    }; }),
   };
 });
 
@@ -72,12 +74,12 @@ const xrplRequest = vi.fn();
 const xrplIsConnected = vi.fn().mockReturnValue(true);
 
 vi.mock("xrpl", () => ({
-  Client: vi.fn(() => ({
+  Client: vi.fn(function () { return {
     connect: vi.fn().mockResolvedValue(undefined),
     disconnect: vi.fn().mockResolvedValue(undefined),
     request: xrplRequest,
     isConnected: xrplIsConnected,
-  })),
+  }; }),
 }));
 
 // =============================================================================
@@ -102,8 +104,8 @@ beforeEach(() => {
   evmGetLogs.mockResolvedValue([]);
   evmGetBlock.mockReset();
   evmReadContract.mockReset();
-  solGetSlot.mockResolvedValue(250_000_000);
-  solGetBalance.mockResolvedValue(5_000_000_000);
+  solGetSlot.mockResolvedValue(250_000_000n);
+  solGetBalance.mockResolvedValue(5_000_000_000n);
   xrplRequest.mockReset();
   xrplIsConnected.mockReturnValue(true);
 });
@@ -237,7 +239,7 @@ describe("finality-tag failure degrades to 'connected, finality unknown' (D3-B-0
   it("Solana: stays connected when the finalized-slot fetch fails", async () => {
     // First getSlot (liveness) OK, second getSlot('finalized') fails.
     solGetSlot
-      .mockResolvedValueOnce(250_000_000) // liveness
+      .mockResolvedValueOnce(250_000_000n) // liveness
       .mockRejectedValueOnce(new Error("finalized commitment unavailable")); // finalized
 
     const observer = new SolanaObserver({
@@ -483,7 +485,7 @@ describe("RPC retry parity + telemetry (PB-WCO-001, PB-WCO-004)", () => {
 
   it("Solana: retries are no longer silent — emits rpc.retry (PB-WCO-004)", async () => {
     const { telemetry, events } = makeCapturingSink();
-    solGetSlot.mockResolvedValue(250_000_000);
+    solGetSlot.mockResolvedValue(250_000_000n);
     solGetBalance
       .mockRejectedValueOnce(new Error("503 Service Unavailable fetch failed"))
       .mockResolvedValue(5_000_000_000);

@@ -1,6 +1,7 @@
 {
   "name": "@attestia/sdk",
   "version": "0.2.2",
+  "private": true,
   "description": "Typed HTTP client SDK for the Attestia API",
   "type": "module",
   "main": "dist/index.js",
@@ -30,17 +31,18 @@
     "api",
     "verification"
   ],
-  "author": "mcp-tool-shop-org",
+  "author": "mcp-tool-shop",
   "license": "MIT",
   "dependencies": {
-    "@attestia/types": "workspace:*"
+    "@attestia/types": "workspace:*",
+    "json-canonicalize": "^2.0.0"
   },
   "devDependencies": {
     "@attestia/node": "workspace:*",
     "@types/node": "^22.0.0",
-    "@vitest/coverage-v8": "^1.6.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "typescript": "^5.3.0",
-    "vitest": "^1.2.0"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=22"

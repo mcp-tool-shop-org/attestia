@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Write self-contained .d.ts files for the published package.
  * Workspace @attestia/* packages stay private, so their types are bundled in.

@@ -1,6 +1,6 @@
 {
   "name": "attestia",
-  "version": "2.1.0",
+  "version": "2.1.7",
   "private": true,
   "description": "Proves an event, transaction, or state transition happened and binds that proof to a chain. Ships the financial domain: vault, treasury, and registrum.",
   "type": "module",
@@ -26,11 +26,12 @@
     "structural-governance",
     "deterministic"
   ],
-  "author": "mcp-tool-shop-org",
+  "author": "mcp-tool-shop",
   "license": "MIT",
   "packageManager": "pnpm@10.28.2",
   "devDependencies": {
-    "@vitest/coverage-v8": "^1.6.1",
+    "@vitest/coverage-v8": "^4.1.12",
+    "fast-check": "^4.5.3",
     "typescript": "^5.4.0"
   }
 }

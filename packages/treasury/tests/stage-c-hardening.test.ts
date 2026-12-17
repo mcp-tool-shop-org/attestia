@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Stage C humanization / hardening (PB-VT-003,004,006,007,011).
  *

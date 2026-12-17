@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Merkle Domain Separation Tests (D5-A-002, RFC 6962-style).
  *

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * @attestia/witness — XRPL attestation pipeline.
  *
@@ -79,6 +81,7 @@ export {
   isPolicyRotatedEvent,
   MultiSigSubmitter,
   MultiSigWitness,
+  MultiSigRequiredError,
   DEFAULT_MAX_RECORDS,
   normalizeTimestamp,
   validateAuthority,

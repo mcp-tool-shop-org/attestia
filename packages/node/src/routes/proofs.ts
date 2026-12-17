@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Proof generation and verification routes.
  *
@@ -43,7 +45,7 @@ const MerkleProofSchema = z.object({
 
 const ProofPackageSchema = z.object({
   version: z.literal(1),
-  attestation: z.unknown(),
+  attestation: z.unknown().optional(),
   attestationHash: z.string().length(64),
   merkleRoot: z.string().length(64),
   inclusionProof: MerkleProofSchema,

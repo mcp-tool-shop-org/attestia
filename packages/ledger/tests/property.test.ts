@@ -1,3 +1,5 @@
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
 /**
  * Property-Based Tests for @attestia/ledger
  *
@@ -531,6 +533,31 @@ describe("property: append-only ledger growth", () => {
             expect(newCount).toBeGreaterThan(prevCount);
             prevCount = newCount;
           }
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+// =============================================================================
+// Property: Fail-Closed Validation on Invalid Decimals
+// =============================================================================
+
+describe("property: invalid decimals fail closed", () => {
+  it("parseAmount and formatAmount reject NaN, negative, and non-integer decimals", () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(
+          fc.constant(Number.NaN),
+          fc.constant(Number.POSITIVE_INFINITY),
+          fc.constant(Number.NEGATIVE_INFINITY),
+          fc.integer({ min: -100, max: -1 }),
+          fc.double({ min: 0.01, max: 18.99, noNaN: true }).filter((n) => !Number.isInteger(n)),
+        ),
+        (badDecimals) => {
+          expect(() => parseAmount("100", badDecimals)).toThrow();
+          expect(() => formatAmount(100n, badDecimals)).toThrow();
         },
       ),
       { numRuns: 100 },
