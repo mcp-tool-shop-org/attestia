@@ -6,6 +6,10 @@ All notable changes to Attestia, organized by development phase.
 
 ## [Unreleased]
 
+### Added
+- `EventMetadata.source` and `isEventMetadata` accept `"cognate"` as a first-class producer domain alongside `"vault"`, `"treasury"`, `"registrum"`, `"observer"`, and `"external"`, allowing `@attestia/event-store`'s `EventCatalog` to index and query Cognate AI-governance events directly (`catalog.listBySource("cognate")`) without weakening the runtime source guard.
+- `@attestia/proof` (and `@mcptoolshop/attestia/proof`) exports `hashStoredEventLeaf` and `StoredEventLeafInput` to bind the append-only event store envelope (`globalPosition`, `streamId`, `version`, `appendedAt`, `hash`, `previousHash`) together with `event.type`, `event.metadata`, and `event.payload` into a deterministic RFC 8785 + SHA-256 Merkle leaf. Existing `hashAttestation` exports and hashes stay byte-identical.
+
 ## [2.1.7] - 2026-12-10
 
 ### Security
