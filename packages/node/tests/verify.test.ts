@@ -14,7 +14,9 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { Ledger } from "@attestia/ledger";
 import { StructuralRegistrar } from "@attestia/registrum";
 import { createTestApp, jsonRequest } from "./setup.js";
+import { createApp } from "../src/app.js";
 import type { AppInstance } from "../src/app.js";
+import type { ApiKeyRecord } from "../src/types/auth.js";
 
 let instance: AppInstance;
 let ledgerSnapshot: unknown;
@@ -62,6 +64,39 @@ describe("POST /api/v1/verify/replay", () => {
   });
 });
 
+describe("GET /api/v1/verify/hash (A08)", () => {
+  it("returns the current global state hash", async () => {
+    const { app } = instance;
+    const res = await app.request(jsonRequest("/api/v1/verify/hash", "GET"));
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      data: { hash: string; computedAt: string; subsystems: { ledger: string; registrum: string } };
+    };
+    expect(body.data.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.data.computedAt).toBeTruthy();
+    expect(body.data.subsystems.ledger).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.data.subsystems.registrum).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("allows viewer role with read permission to fetch current state hash", async () => {
+    const apiKeys = new Map<string, ApiKeyRecord>([
+      ["viewer-hash-key", { id: "viewer-1", key: "viewer-hash-key", role: "viewer", tenantId: "t1" }],
+    ]);
+    const { app } = createApp({
+      serviceConfig: { ownerId: "t1", defaultCurrency: "USDC", defaultDecimals: 6 },
+      auth: { apiKeys },
+    });
+
+    const res = await app.request(
+      jsonRequest("/api/v1/verify/hash", "GET", undefined, {
+        "X-Api-Key": "viewer-hash-key",
+      }),
+    );
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("POST /api/v1/verify/hash", () => {
   it("accepts valid hash verification input", async () => {
     const { app } = instance;
@@ -91,5 +126,38 @@ describe("POST /api/v1/verify/hash", () => {
     );
 
     expect(res.status).toBe(400);
+  });
+});
+
+describe("GET /api/v1/verify/hash (A08)", () => {
+  it("returns the current global state hash", async () => {
+    const { app } = instance;
+    const res = await app.request(jsonRequest("/api/v1/verify/hash", "GET"));
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      data: { hash: string; computedAt: string; subsystems: { ledger: string; registrum: string } };
+    };
+    expect(body.data.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.data.computedAt).toBeTruthy();
+    expect(body.data.subsystems.ledger).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.data.subsystems.registrum).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("allows viewer role with read permission to fetch current state hash", async () => {
+    const apiKeys = new Map<string, ApiKeyRecord>([
+      ["viewer-hash-key", { id: "viewer-1", key: "viewer-hash-key", role: "viewer", tenantId: "t1" }],
+    ]);
+    const { app } = createApp({
+      serviceConfig: { ownerId: "t1", defaultCurrency: "USDC", defaultDecimals: 6 },
+      auth: { apiKeys },
+    });
+
+    const res = await app.request(
+      jsonRequest("/api/v1/verify/hash", "GET", undefined, {
+        "X-Api-Key": "viewer-hash-key",
+      }),
+    );
+    expect(res.status).toBe(200);
   });
 });

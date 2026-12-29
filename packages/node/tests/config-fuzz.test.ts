@@ -32,7 +32,7 @@ describe("@attestia/node config parser fuzz properties", () => {
           }
         },
       ),
-      { numRuns: 100 },
+      { seed: 20260501, numRuns: 100 },
     );
   });
 
@@ -63,7 +63,7 @@ describe("@attestia/node config parser fuzz properties", () => {
           }
         },
       ),
-      { numRuns: 100 },
+      { seed: 20260502, numRuns: 100 },
     );
   });
 
@@ -94,7 +94,7 @@ describe("@attestia/node config parser fuzz properties", () => {
           }
         },
       ),
-      { numRuns: 75 },
+      { seed: 20260503, numRuns: 75 },
     );
   });
 });

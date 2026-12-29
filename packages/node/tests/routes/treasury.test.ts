@@ -325,6 +325,46 @@ describe("distributions", () => {
     );
     expect(res.status).toBe(403);
   });
+
+  it("gets, computes, approves, and executes a distribution plan", async () => {
+    await registerPayee("p1");
+    await registerPayee("p2");
+
+    const createRes = await instance.app.request(
+      makeRequest("/api/v1/treasury/distributions", "POST", {
+        id: "dist-full",
+        name: "Full lifecycle",
+        strategy: "proportional",
+        pool: { amount: "1000", currency: "USDC", decimals: 6 },
+        recipients: [
+          { payeeId: "p1", share: 6000 },
+          { payeeId: "p2", share: 4000 },
+        ],
+      }),
+    );
+    expect(createRes.status).toBe(201);
+
+    const getRes = await instance.app.request(
+      makeRequest("/api/v1/treasury/distributions/dist-full"),
+    );
+    expect(getRes.status).toBe(200);
+
+    const computeRes = await instance.app.request(
+      makeRequest("/api/v1/treasury/distributions/dist-full/compute", "POST", {}),
+    );
+    expect(computeRes.status).toBe(200);
+
+    const approveRes = await instance.app.request(
+      makeRequest("/api/v1/treasury/distributions/dist-full/approve", "POST", {}),
+    );
+    expect(approveRes.status).toBe(200);
+    expect(((await approveRes.json()) as { data: { status: string } }).data.status).toBe("approved");
+
+    const execRes = await instance.app.request(
+      makeRequest("/api/v1/treasury/distributions/dist-full/execute", "POST", {}),
+    );
+    expect(execRes.status).toBe(200);
+  });
 });
 
 // =============================================================================
@@ -364,13 +404,11 @@ describe("funding-gates", () => {
   });
 
   it("approves a funding gate (first leg)", async () => {
-    // The approver is now bound to the authenticated identity (not the body), so
-    // this flow uses a secured app whose key identities are configured
-    // gatekeepers. Submit as gatekeeper-2 (the requester), approve as
-    // gatekeeper-1 (a distinct gatekeeper — separation of duties).
+    // The approver is bound to the non-secret authenticated identity (`record.id`,
+    // never the raw API key secret). Submit as gatekeeper-2, approve as gatekeeper-1.
     const apiKeys = new Map<string, ApiKeyRecord>([
-      ["gatekeeper-1", { key: "gatekeeper-1", role: "operator", tenantId: "test-tenant" }],
-      ["gatekeeper-2", { key: "gatekeeper-2", role: "operator", tenantId: "test-tenant" }],
+      ["gk1-secret", { id: "gatekeeper-1", key: "gk1-secret", role: "operator", tenantId: "test-tenant" }],
+      ["gk2-secret", { id: "gatekeeper-2", key: "gk2-secret", role: "operator", tenantId: "test-tenant" }],
     ]);
     const app = createApp({
       serviceConfig: { ownerId: "test-tenant", defaultCurrency: "USDC", defaultDecimals: 6 },
@@ -382,7 +420,7 @@ describe("funding-gates", () => {
         "/api/v1/treasury/funding-gates",
         "POST",
         { id: "fund-approve", description: "Tooling", amount: { amount: "10", currency: "USDC", decimals: 6 } },
-        { "X-Api-Key": "gatekeeper-2" },
+        { "X-Api-Key": "gk2-secret" },
       ),
     );
     const res = await app.request(
@@ -390,11 +428,14 @@ describe("funding-gates", () => {
         "/api/v1/treasury/funding-gates/fund-approve/approve",
         "POST",
         { reason: "ok" },
-        { "X-Api-Key": "gatekeeper-1" },
+        { "X-Api-Key": "gk1-secret" },
       ),
     );
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: { status: string } };
+    const raw = await res.text();
+    expect(raw).not.toContain("gk1-secret");
+    expect(raw).not.toContain("gk2-secret");
+    const body = JSON.parse(raw) as { data: { status: string } };
     expect(body.data.status).toBe("gate1-approved");
   });
 
@@ -470,8 +511,10 @@ describe("funding-gates — actor bound to authenticated principal (AUTHZ-FUNDIN
    */
   function createGatekeeperApp(): AppInstance {
     const apiKeys = new Map<string, ApiKeyRecord>([
-      ["gatekeeper-1", { key: "gatekeeper-1", role: "operator", tenantId: "test-tenant" }],
-      ["gatekeeper-2", { key: "gatekeeper-2", role: "operator", tenantId: "test-tenant" }],
+      ["gk1-secret", { id: "gatekeeper-1", key: "gk1-secret", role: "operator", tenantId: "test-tenant" }],
+      ["gk2-secret", { id: "gatekeeper-2", key: "gk2-secret", role: "operator", tenantId: "test-tenant" }],
+      ["requester-secret", { id: "requester-1", key: "requester-secret", role: "operator", tenantId: "test-tenant" }],
+      ["viewer-secret", { id: "viewer-1", key: "viewer-secret", role: "viewer", tenantId: "test-tenant" }],
     ]);
     return createApp({
       serviceConfig: {
@@ -496,12 +539,14 @@ describe("funding-gates — actor bound to authenticated principal (AUTHZ-FUNDIN
           // Forged label — must be ignored in favor of auth.identity.
           requestedBy: "someone-else",
         },
-        { "X-Api-Key": "gatekeeper-1" },
+        { "X-Api-Key": "gk1-secret" },
       ),
     );
     expect(res.status).toBe(201);
-    const body = (await res.json()) as { data: { requestedBy: string } };
-    // The recorded requester is the authenticated caller, NOT the forged label.
+    const raw = await res.text();
+    expect(raw).not.toContain("gk1-secret");
+    const body = JSON.parse(raw) as { data: { requestedBy: string } };
+    // The recorded requester is the authenticated public id, NOT the forged label or raw secret.
     expect(body.data.requestedBy).toBe("gatekeeper-1");
   });
 
@@ -513,7 +558,7 @@ describe("funding-gates — actor bound to authenticated principal (AUTHZ-FUNDIN
         "/api/v1/treasury/funding-gates",
         "POST",
         { id: "sod-2", description: "x", amount: { amount: "10", currency: "USDC", decimals: 6 } },
-        { "X-Api-Key": "gatekeeper-1" },
+        { "X-Api-Key": "gk1-secret" },
       ),
     );
     // Approve as gatekeeper-2; body claims a different approver — must be ignored.
@@ -522,15 +567,17 @@ describe("funding-gates — actor bound to authenticated principal (AUTHZ-FUNDIN
         "/api/v1/treasury/funding-gates/sod-2/approve",
         "POST",
         { approvedBy: "i-am-whoever-i-say", reason: "ok" },
-        { "X-Api-Key": "gatekeeper-2" },
+        { "X-Api-Key": "gk2-secret" },
       ),
     );
     expect(res.status).toBe(200);
-    const body = (await res.json()) as {
+    const raw = await res.text();
+    expect(raw).not.toContain("gk2-secret");
+    const body = JSON.parse(raw) as {
       data: { status: string; gate1: { approvedBy: string } };
     };
     expect(body.data.status).toBe("gate1-approved");
-    // Approver in the result == the authenticated caller, not the body label.
+    // Approver in the result == the authenticated caller's public id, not the body label or secret.
     expect(body.data.gate1.approvedBy).toBe("gatekeeper-2");
   });
 
@@ -542,7 +589,7 @@ describe("funding-gates — actor bound to authenticated principal (AUTHZ-FUNDIN
         "/api/v1/treasury/funding-gates",
         "POST",
         { id: "sod-3", description: "x", amount: { amount: "10", currency: "USDC", decimals: 6 } },
-        { "X-Api-Key": "gatekeeper-2" },
+        { "X-Api-Key": "gk2-secret" },
       ),
     );
     // gatekeeper-1 approves gate1 (a distinct, valid approver).
@@ -551,7 +598,7 @@ describe("funding-gates — actor bound to authenticated principal (AUTHZ-FUNDIN
         "/api/v1/treasury/funding-gates/sod-3/approve",
         "POST",
         {},
-        { "X-Api-Key": "gatekeeper-1" },
+        { "X-Api-Key": "gk1-secret" },
       ),
     );
     expect(g1.status).toBe(200);
@@ -564,7 +611,7 @@ describe("funding-gates — actor bound to authenticated principal (AUTHZ-FUNDIN
         "/api/v1/treasury/funding-gates/sod-3/approve",
         "POST",
         { approvedBy: "gatekeeper-2" }, // forged — ignored
-        { "X-Api-Key": "gatekeeper-1" },
+        { "X-Api-Key": "gk1-secret" },
       ),
     );
     // ALREADY_APPROVED → 409 (the same gatekeeper cannot fill both gates).
@@ -576,11 +623,132 @@ describe("funding-gates — actor bound to authenticated principal (AUTHZ-FUNDIN
         "/api/v1/treasury/funding-gates/sod-3",
         "GET",
         undefined,
-        { "X-Api-Key": "gatekeeper-1" },
+        { "X-Api-Key": "gk1-secret" },
       ),
     );
     const body = (await get.json()) as { data: { status: string } };
     expect(body.data.status).toBe("gate1-approved");
     expect(body.data.status).not.toBe("approved");
+  });
+
+  // ===========================================================================
+  // A23: Funding-gate reject & execute handler coverage
+  // ===========================================================================
+
+  it("rejects a pending funding request and records non-secret actor in audit log", async () => {
+    const { app, auditLog } = createGatekeeperApp();
+
+    await app.request(
+      makeRequest(
+        "/api/v1/treasury/funding-gates",
+        "POST",
+        { id: "fund-rej-1", description: "Too expensive", amount: { amount: "999", currency: "USDC", decimals: 6 } },
+        { "X-Api-Key": "requester-secret" },
+      ),
+    );
+
+    // Viewer cannot reject -> 403
+    const viewerRes = await app.request(
+      makeRequest(
+        "/api/v1/treasury/funding-gates/fund-rej-1/reject",
+        "POST",
+        { reason: "unauthorized" },
+        { "X-Api-Key": "viewer-secret" },
+      ),
+    );
+    expect(viewerRes.status).toBe(403);
+
+    // Gatekeeper-1 rejects -> 200 rejected
+    const rejectRes = await app.request(
+      makeRequest(
+        "/api/v1/treasury/funding-gates/fund-rej-1/reject",
+        "POST",
+        { reason: "Exceeds quarterly budget" },
+        { "X-Api-Key": "gk1-secret" },
+      ),
+    );
+    expect(rejectRes.status).toBe(200);
+    const raw = await rejectRes.text();
+    expect(raw).not.toContain("gk1-secret");
+    const body = JSON.parse(raw) as { data: { status: string } };
+    expect(body.data.status).toBe("rejected");
+
+    const entries = auditLog.query({ resourceId: "fund-rej-1", action: "reject" });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.actor).toBe("gatekeeper-1");
+  });
+
+  it("executes a dual-approved funding request and rejects unapproved execution", async () => {
+    const { app, auditLog } = createGatekeeperApp();
+
+    await app.request(
+      makeRequest(
+        "/api/v1/treasury/funding-gates",
+        "POST",
+        { id: "fund-exec-1", description: "Vendor invoice", amount: { amount: "250", currency: "USDC", decimals: 6 } },
+        { "X-Api-Key": "requester-secret" },
+      ),
+    );
+
+    // Execute before dual approval -> rejected (4xx)
+    const earlyExec = await app.request(
+      makeRequest(
+        "/api/v1/treasury/funding-gates/fund-exec-1/execute",
+        "POST",
+        {},
+        { "X-Api-Key": "gk1-secret" },
+      ),
+    );
+    expect(earlyExec.status).toBeGreaterThanOrEqual(400);
+
+    // Gate 1 approval by gatekeeper-1
+    const g1 = await app.request(
+      makeRequest(
+        "/api/v1/treasury/funding-gates/fund-exec-1/approve",
+        "POST",
+        { reason: "gate 1 ok" },
+        { "X-Api-Key": "gk1-secret" },
+      ),
+    );
+    expect(g1.status).toBe(200);
+
+    // Gate 2 approval by gatekeeper-2
+    const g2 = await app.request(
+      makeRequest(
+        "/api/v1/treasury/funding-gates/fund-exec-1/approve",
+        "POST",
+        { reason: "gate 2 ok" },
+        { "X-Api-Key": "gk2-secret" },
+      ),
+    );
+    expect(g2.status).toBe(200);
+    expect(((await g2.json()) as { data: { status: string } }).data.status).toBe("approved");
+
+    // Viewer cannot execute -> 403
+    const viewerExec = await app.request(
+      makeRequest(
+        "/api/v1/treasury/funding-gates/fund-exec-1/execute",
+        "POST",
+        {},
+        { "X-Api-Key": "viewer-secret" },
+      ),
+    );
+    expect(viewerExec.status).toBe(403);
+
+    // Operator executes -> 200 executed
+    const execRes = await app.request(
+      makeRequest(
+        "/api/v1/treasury/funding-gates/fund-exec-1/execute",
+        "POST",
+        {},
+        { "X-Api-Key": "gk1-secret" },
+      ),
+    );
+    expect(execRes.status).toBe(200);
+    const execBody = (await execRes.json()) as { data: { status: string } };
+    expect(execBody.data.status).toBe("executed");
+
+    const entries = auditLog.query({ resourceId: "fund-exec-1", action: "execute" });
+    expect(entries).toHaveLength(1);
   });
 });

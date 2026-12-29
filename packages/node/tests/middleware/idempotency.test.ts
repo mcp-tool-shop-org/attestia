@@ -12,6 +12,14 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { Hono } from "hono";
+import { createApp } from "../../src/app.js";
+import {
+  idempotencyMiddleware,
+  InMemoryIdempotencyStore,
+} from "../../src/middleware/idempotency.js";
+import type { AppEnv } from "../../src/types/api-contract.js";
+import type { ApiKeyRecord } from "../../src/types/auth.js";
 import { createTestApp, jsonRequest } from "../setup.js";
 
 describe("idempotency middleware", () => {
@@ -372,5 +380,196 @@ describe("idempotency route scoping (D6-A-002)", () => {
     );
     expect(approve2.status).toBe(200);
     expect(approve2.headers.get("X-Idempotent-Replay")).toBe("true");
+  });
+});
+
+// =============================================================================
+// A34: Cross-role / cross-principal permission bypass prevention
+// =============================================================================
+
+describe("idempotency principal & role isolation (A34)", () => {
+  function createSecuredApp() {
+    const apiKeys = new Map<string, ApiKeyRecord>([
+      ["admin-secret", { id: "admin-1", key: "admin-secret", role: "admin", tenantId: "tenant-rbac" }],
+      ["op-secret-1", { id: "op-1", key: "op-secret-1", role: "operator", tenantId: "tenant-rbac" }],
+      ["op-secret-2", { id: "op-2", key: "op-secret-2", role: "operator", tenantId: "tenant-rbac" }],
+      ["viewer-secret", { id: "viewer-1", key: "viewer-secret", role: "viewer", tenantId: "tenant-rbac" }],
+    ]);
+    return createApp({
+      serviceConfig: {
+        ownerId: "tenant-rbac",
+        defaultCurrency: "USDC",
+        defaultDecimals: 6,
+      },
+      auth: { apiKeys },
+    });
+  }
+
+  it("viewer in same tenant cannot replay or probe an admin-cached privileged mutation", async () => {
+    const { app } = createSecuredApp();
+    const key = "admin-priv-key-1";
+    const signerBody = {
+      address: "rIdemAdminSignerAAAAAAAAAAAAAAAA1",
+      label: "Admin Signer",
+      weight: 1,
+    };
+
+    // Admin performs privileged mutation
+    const adminRes = await app.request(
+      jsonRequest("/api/v1/governance/signers", "POST", signerBody, {
+        "X-Api-Key": "admin-secret",
+        "Idempotency-Key": key,
+      }),
+    );
+    expect(adminRes.status).toBe(201);
+
+    // Viewer reuses the SAME Idempotency-Key + SAME body → MUST get 403 FORBIDDEN (never 201 replay)
+    const viewerSameBody = await app.request(
+      jsonRequest("/api/v1/governance/signers", "POST", signerBody, {
+        "X-Api-Key": "viewer-secret",
+        "Idempotency-Key": key,
+      }),
+    );
+    expect(viewerSameBody.status).toBe(403);
+    expect(viewerSameBody.headers.get("X-Idempotent-Replay")).toBeNull();
+
+    // Viewer reuses the SAME Idempotency-Key + DIFFERENT body → MUST get 403 FORBIDDEN (never 422 oracle)
+    const viewerDiffBody = await app.request(
+      jsonRequest(
+        "/api/v1/governance/signers",
+        "POST",
+        { address: "rOtherSignerAAAAAAAAAAAAAAAAAAAA2", label: "Probe", weight: 1 },
+        {
+          "X-Api-Key": "viewer-secret",
+          "Idempotency-Key": key,
+        },
+      ),
+    );
+    expect(viewerDiffBody.status).toBe(403);
+
+    // Operator also cannot replay admin's cached privileged response → 403 FORBIDDEN
+    const opRes = await app.request(
+      jsonRequest("/api/v1/governance/signers", "POST", signerBody, {
+        "X-Api-Key": "op-secret-1",
+        "Idempotency-Key": key,
+      }),
+    );
+    expect(opRes.status).toBe(403);
+  });
+
+  it("two distinct operators in the same tenant have isolated idempotency buckets", async () => {
+    const { app } = createSecuredApp();
+    const key = "shared-op-key";
+
+    const r1 = await app.request(
+      jsonRequest(
+        "/api/v1/intents",
+        "POST",
+        { id: "op1-intent", kind: "transfer", description: "Op 1", params: {} },
+        { "X-Api-Key": "op-secret-1", "Idempotency-Key": key },
+      ),
+    );
+    expect(r1.status).toBe(201);
+
+    // Op 2 uses same key with a different intent — must NOT hit 422 from Op 1's bucket
+    const r2 = await app.request(
+      jsonRequest(
+        "/api/v1/intents",
+        "POST",
+        { id: "op2-intent", kind: "transfer", description: "Op 2", params: {} },
+        { "X-Api-Key": "op-secret-2", "Idempotency-Key": key },
+      ),
+    );
+    expect(r2.status).toBe(201);
+    expect(r2.headers.get("X-Idempotent-Replay")).toBeNull();
+  });
+});
+
+// =============================================================================
+// A03: Single-flight in-flight coalescing under concurrent POST retries
+// =============================================================================
+
+describe("idempotency concurrent single-flight coalescing (A03)", () => {
+  it("executes an async POST handler exactly once for parallel identical requests", async () => {
+    const store = new InMemoryIdempotencyStore();
+    const app = new Hono<AppEnv>();
+    let executions = 0;
+
+    app.use("*", async (c, next) => {
+      c.set("auth", {
+        type: "api-key",
+        identity: "op-concurrent",
+        role: "operator",
+        tenantId: "tenant-1",
+      });
+      await next();
+    });
+    app.use("*", idempotencyMiddleware(store));
+    app.post("/mutate", async (c) => {
+      executions++;
+      await new Promise((r) => setTimeout(r, 25));
+      return c.json({ data: { count: executions } }, 201);
+    });
+
+    const responses = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        app.request("/mutate", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": "concurrent-sf-1",
+          },
+          body: JSON.stringify({ amount: 42 }),
+        }),
+      ),
+    );
+
+    expect(executions).toBe(1);
+    for (const res of responses) {
+      expect(res.status).toBe(201);
+      const json = (await res.json()) as { data: { count: number } };
+      expect(json.data.count).toBe(1);
+    }
+    const replays = responses.filter((r) => r.headers.get("X-Idempotent-Replay") === "true");
+    expect(replays).toHaveLength(7);
+  });
+
+  it("rejects concurrent request with same key and different body with 422", async () => {
+    const store = new InMemoryIdempotencyStore();
+    const app = new Hono<AppEnv>();
+    let executions = 0;
+
+    app.use("*", async (c, next) => {
+      c.set("auth", {
+        type: "api-key",
+        identity: "op-concurrent",
+        role: "operator",
+        tenantId: "tenant-1",
+      });
+      await next();
+    });
+    app.use("*", idempotencyMiddleware(store));
+    app.post("/mutate", async (c) => {
+      executions++;
+      await new Promise((r) => setTimeout(r, 25));
+      return c.json({ data: { ok: true } }, 201);
+    });
+
+    const [r1, r2] = await Promise.all([
+      app.request("/mutate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": "conflict-sf-1" },
+        body: JSON.stringify({ amount: 1 }),
+      }),
+      app.request("/mutate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": "conflict-sf-1" },
+        body: JSON.stringify({ amount: 2 }),
+      }),
+    ]);
+
+    expect(executions).toBe(1);
+    const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 422]);
   });
 });

@@ -5,8 +5,9 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
+import { createApp } from "../src/app.js";
 import { AuditLog } from "../src/services/audit-log.js";
-import type { AuditLogEntry } from "../src/services/audit-log.js";
+import type { ApiKeyRecord } from "../src/types/auth.js";
 
 describe("AuditLog", () => {
   let log: AuditLog;
@@ -197,5 +198,89 @@ describe("AuditLog", () => {
 
     const entries = log.query();
     expect(entries[0]!.detail).toBe("Insufficient funds");
+  });
+});
+
+// =============================================================================
+// A23: GET /api/v1/audit-logs route coverage + NaN/negative limit guard
+// =============================================================================
+
+describe("GET /api/v1/audit-logs route (A23)", () => {
+  function makeSecuredAuditApp() {
+    const apiKeys = new Map<string, ApiKeyRecord>([
+      ["t1-admin-secret", { id: "t1-admin", key: "t1-admin-secret", role: "admin", tenantId: "tenant-1" }],
+      ["t1-viewer-secret", { id: "t1-viewer", key: "t1-viewer-secret", role: "viewer", tenantId: "tenant-1" }],
+      ["t2-viewer-secret", { id: "t2-viewer", key: "t2-viewer-secret", role: "viewer", tenantId: "tenant-2" }],
+    ]);
+    const instance = createApp({
+      serviceConfig: { ownerId: "tenant-1", defaultCurrency: "USDC", defaultDecimals: 6 },
+      auth: { apiKeys },
+    });
+    for (let i = 0; i < 5; i++) {
+      instance.auditLog.append({
+        tenantId: "tenant-1",
+        action: "declare",
+        resourceType: "intent",
+        resourceId: `t1-int-${i}`,
+        actor: "t1-admin",
+      });
+    }
+    instance.auditLog.append({
+      tenantId: "tenant-2",
+      action: "declare",
+      resourceType: "intent",
+      resourceId: "t2-int-0",
+      actor: "t2-admin",
+    });
+    return instance;
+  }
+
+  it("returns tenant-scoped entries and respects valid limit", async () => {
+    const { app } = makeSecuredAuditApp();
+
+    const defaultRes = await app.request("/api/v1/audit-logs", {
+      headers: { "X-Api-Key": "t1-viewer-secret" },
+    });
+    expect(defaultRes.status).toBe(200);
+    const defaultBody = (await defaultRes.json()) as { data: Array<{ tenantId: string }> };
+    expect(defaultBody.data).toHaveLength(5);
+    expect(defaultBody.data.every((e) => e.tenantId === "tenant-1")).toBe(true);
+
+    const limitedRes = await app.request("/api/v1/audit-logs?limit=2", {
+      headers: { "X-Api-Key": "t1-viewer-secret" },
+    });
+    expect(limitedRes.status).toBe(200);
+    const limitedBody = (await limitedRes.json()) as { data: unknown[] };
+    expect(limitedBody.data).toHaveLength(2);
+
+    // High limit clamps cleanly to 1000 without error
+    const clampedRes = await app.request("/api/v1/audit-logs?limit=5000", {
+      headers: { "X-Api-Key": "t1-viewer-secret" },
+    });
+    expect(clampedRes.status).toBe(200);
+    const clampedBody = (await clampedRes.json()) as { data: unknown[] };
+    expect(clampedBody.data).toHaveLength(5);
+
+    // Tenant 2 only sees tenant 2 entries
+    const t2Res = await app.request("/api/v1/audit-logs", {
+      headers: { "X-Api-Key": "t2-viewer-secret" },
+    });
+    expect(t2Res.status).toBe(200);
+    const t2Body = (await t2Res.json()) as { data: Array<{ tenantId: string }> };
+    expect(t2Body.data).toHaveLength(1);
+    expect(t2Body.data[0]?.tenantId).toBe("tenant-2");
+  });
+
+  it("rejects NaN, negative, zero, and non-integer limit query values with 400", async () => {
+    const { app } = makeSecuredAuditApp();
+
+    for (const bad of ["abc", "NaN", "-5", "0", "1.5", "", "999999999999999999999999999"]) {
+      const res = await app.request(`/api/v1/audit-logs?limit=${encodeURIComponent(bad)}`, {
+        headers: { "X-Api-Key": "t1-viewer-secret" },
+      });
+      expect(res.status, `limit=${bad} should return 400`).toBe(400);
+      const body = (await res.json()) as { error: { code: string } };
+      expect(body.error.code).toBe("VALIDATION_ERROR");
+    }
   });
 });

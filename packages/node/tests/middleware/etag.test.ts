@@ -11,7 +11,8 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { computeETag } from "../../src/middleware/etag.js";
+import { Hono } from "hono";
+import { checkIfMatch, computeETag, setETag } from "../../src/middleware/etag.js";
 import { createTestApp, jsonRequest } from "../../tests/setup.js";
 
 describe("computeETag", () => {
@@ -60,5 +61,59 @@ describe("ETag on intent routes", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("ETag")).toBeDefined();
     expect(res.headers.get("ETag")).toMatch(/^"[a-f0-9]+"$/);
+  });
+});
+
+// =============================================================================
+// A23: checkIfMatch optimistic concurrency guard
+// =============================================================================
+
+describe("checkIfMatch (A23)", () => {
+  function createETagApp() {
+    const entity = { id: "ent-1", version: 1, status: "declared" };
+    const app = new Hono();
+    app.post("/items/:id", (c) => {
+      const mismatch = checkIfMatch(c, entity);
+      if (mismatch !== undefined) {
+        return mismatch;
+      }
+      setETag(c, entity);
+      return c.json({ data: entity }, 200);
+    });
+    return { app, entity };
+  }
+
+  it("allows request when If-Match header is omitted", async () => {
+    const { app } = createETagApp();
+    const res = await app.request("/items/ent-1", { method: "POST" });
+    expect(res.status).toBe(200);
+  });
+
+  it("allows request when If-Match matches current entity ETag", async () => {
+    const { app, entity } = createETagApp();
+    const currentETag = computeETag(entity);
+
+    const res = await app.request("/items/ent-1", {
+      method: "POST",
+      headers: { "If-Match": currentETag },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("ETag")).toBe(currentETag);
+  });
+
+  it("rejects request with 412 PRECONDITION_FAILED when If-Match does not match", async () => {
+    const { app, entity } = createETagApp();
+    const currentETag = computeETag(entity);
+
+    const res = await app.request("/items/ent-1", {
+      method: "POST",
+      headers: { "If-Match": '"stale-etag-0000"' },
+    });
+    expect(res.status).toBe(412);
+    const body = (await res.json()) as {
+      error: { code: string; details?: { currentETag?: string } };
+    };
+    expect(body.error.code).toBe("PRECONDITION_FAILED");
+    expect(body.error.details?.currentETag).toBe(currentETag);
   });
 });

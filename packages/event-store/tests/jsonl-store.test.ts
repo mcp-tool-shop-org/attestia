@@ -12,11 +12,12 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { existsSync, readFileSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, rmSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { DomainEvent } from "@attestia/types";
 import { JsonlEventStore } from "../src/jsonl-store.js";
+import { FileSnapshotStore } from "../src/snapshot-store.js";
 import { EventStoreError } from "../src/types.js";
 
 // =============================================================================
@@ -795,5 +796,223 @@ describe("write failure recovery", () => {
     store.append("s", [makeEvent("b")], { expectedVersion: 1 });
     expect(store.streamVersion("s")).toBe(2);
     expect(store.verifyIntegrity().valid).toBe(true);
+  });
+});
+
+// =============================================================================
+// O(1) Head Integrity Watermark (A18)
+// =============================================================================
+
+describe("verifyHeadIntegrity (O(1) watermark)", () => {
+  it("validates empty and populated JSONL stores in O(1)", () => {
+    const path = freshPath();
+    const store = new JsonlEventStore({ filePath: path });
+    expect(store.verifyHeadIntegrity().valid).toBe(true);
+
+    store.append("s", makeEvents(10));
+    const res = store.verifyHeadIntegrity();
+    expect(res.valid).toBe(true);
+    expect(res.lastVerifiedPosition).toBe(10);
+  });
+
+  it("fails closed when the backing JSONL file is externally modified on disk", () => {
+    const path = freshPath();
+    const store = new JsonlEventStore({ filePath: path });
+    store.append("s", makeEvents(3));
+    expect(store.verifyHeadIntegrity().valid).toBe(true);
+
+    // Externally append/tamper on disk behind the store's back
+    writeFileSync(path, readFileSync(path, "utf-8") + '{"tampered":true}\n', "utf-8");
+
+    const res = store.verifyHeadIntegrity();
+    expect(res.valid).toBe(false);
+    expect(res.errors[0]?.reason).toContain("modified externally");
+  });
+
+  it("fails closed when the backing JSONL file is deleted", () => {
+    const path = freshPath();
+    const store = new JsonlEventStore({ filePath: path });
+    store.append("s", makeEvents(2));
+
+    unlinkSync(path);
+
+    const res = store.verifyHeadIntegrity();
+    expect(res.valid).toBe(false);
+    expect(res.errors[0]?.reason).toContain("missing or unreadable");
+  });
+
+  it("fails closed when opened with verifyOnLoad: false over a tampered log", () => {
+    const path = freshPath();
+    const store = new JsonlEventStore({ filePath: path });
+    store.append("s", [makeEvent("a"), makeEvent("b")]);
+
+    const lines = readFileSync(path, "utf-8").trim().split("\n");
+    const rec = JSON.parse(lines[0]!) as { event: { payload: Record<string, unknown> } };
+    rec.event.payload = { tampered: true };
+    lines[0] = JSON.stringify(rec);
+    writeFileSync(path, lines.join("\n") + "\n", "utf-8");
+
+    const loaded = new JsonlEventStore({ filePath: path, verifyOnLoad: false });
+    expect(loaded.verifyHeadIntegrity().valid).toBe(false);
+  });
+});
+
+// =============================================================================
+// Non-blocking Async Append & Async Snapshots (A16)
+// =============================================================================
+
+describe("appendAsync and FileSnapshotStore.saveAsync (A16)", () => {
+  it("serializes concurrent appendAsync calls with unique global positions and valid hash chain", async () => {
+    const path = freshPath();
+    const store = new JsonlEventStore({ filePath: path });
+
+    await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        store.appendAsync(`stream-${i % 2}`, [makeEvent(`async.${i}`)]),
+      ),
+    );
+
+    expect(store.globalPosition()).toBe(8);
+    expect(store.verifyIntegrity().valid).toBe(true);
+    expect(store.verifyHeadIntegrity().valid).toBe(true);
+
+    const reopened = new JsonlEventStore({ filePath: path });
+    expect(reopened.globalPosition()).toBe(8);
+    expect(reopened.verifyIntegrity().valid).toBe(true);
+  });
+
+  it("does not block the event loop while waiting for a contended lockfile", async () => {
+    const path = freshPath();
+    const store = new JsonlEventStore({ filePath: path });
+
+    // Hold lock briefly with live PID, then release via timer
+    writeFileSync(path + ".lock", String(process.pid), "utf-8");
+    let ticksWhileWaiting = 0;
+    const ticker = setInterval(() => {
+      ticksWhileWaiting++;
+    }, 5);
+    setTimeout(() => {
+      try {
+        unlinkSync(path + ".lock");
+      } catch {
+        // already removed
+      }
+    }, 40);
+
+    try {
+      const res = await store.appendAsync("stream-1", [makeEvent("after-lock")]);
+      expect(res.toVersion).toBe(1);
+      expect(ticksWhileWaiting).toBeGreaterThan(0);
+    } finally {
+      clearInterval(ticker);
+    }
+  });
+
+  it("FileSnapshotStore.saveAsync writes atomically, verifies integrity, and prunes", async () => {
+    const snapDir = join(testDir, "async-snaps");
+    const snaps = new FileSnapshotStore(snapDir, { maxSnapshotsPerStream: 2 });
+
+    await snaps.saveAsync({ streamId: "vault", version: 1, state: { v: 1 } });
+    await snaps.saveAsync({ streamId: "vault", version: 2, state: { v: 2 } });
+    await snaps.saveAsync({ streamId: "vault", version: 3, state: { v: 3 } });
+
+    expect(snaps.loadAtVersion("vault", 1)).toBeUndefined();
+    expect(snaps.loadAtVersion("vault", 2)?.state).toEqual({ v: 2 });
+    expect(snaps.load("vault")?.state).toEqual({ v: 3 });
+  });
+
+  it("appendAsync enforces empty-append, expectedVersion, stale-lock recovery, torn-tail repair, and external-advance detection", async () => {
+    const path = freshPath();
+    const store = new JsonlEventStore({ filePath: path });
+
+    // Empty append rejected
+    await expect(store.appendAsync("s1", [])).rejects.toThrow("Cannot append zero events");
+
+    // First append with no_stream succeeds, second no_stream and mismatched numeric expectedVersion fail
+    await store.appendAsync("s1", [makeEvent("first")], { expectedVersion: "no_stream" });
+    await expect(
+      store.appendAsync("s1", [makeEvent("dup")], { expectedVersion: "no_stream" }),
+    ).rejects.toThrow("already exists");
+    await expect(
+      store.appendAsync("s1", [makeEvent("bad-ver")], { expectedVersion: 99 }),
+    ).rejects.toThrow("expected 99");
+
+    // Stale lock held by dead PID is automatically broken in _acquireLockAsync
+    writeFileSync(path + ".lock", "2147480000", "utf-8");
+    const afterStale = await store.appendAsync("s1", [makeEvent("after-stale")], {
+      expectedVersion: 1,
+    });
+    expect(afterStale.toVersion).toBe(2);
+
+    // Torn-tail without trailing newline is repaired under appendAsync
+    const tornPath = freshPath();
+    const seed = new JsonlEventStore({ filePath: tornPath });
+    seed.append("s1", [makeEvent("seed")]);
+    writeFileSync(tornPath, '{"torn":true', { flag: "a" });
+    const tornStore = new JsonlEventStore({ filePath: tornPath });
+    const repaired = await tornStore.appendAsync("s1", [makeEvent("post-torn")]);
+    expect(repaired.toVersion).toBe(2);
+    expect(new JsonlEventStore({ filePath: tornPath }).verifyIntegrity().valid).toBe(true);
+
+    // External advance detection under appendAsync (grew externally)
+    const extPath = freshPath();
+    const staleWriter = new JsonlEventStore({ filePath: extPath });
+    const otherWriter = new JsonlEventStore({ filePath: extPath });
+    otherWriter.append("s1", [makeEvent("ext-1")]);
+    await expect(staleWriter.appendAsync("s1", [makeEvent("stale-1")])).rejects.toThrow(
+      "modified by another writer",
+    );
+
+    // External file removal detection under appendAsync
+    const gonePath = freshPath();
+    const goneStore = new JsonlEventStore({ filePath: gonePath });
+    await goneStore.appendAsync("s1", [makeEvent("initial")]);
+    unlinkSync(gonePath);
+    await expect(goneStore.appendAsync("s1", [makeEvent("after-delete")])).rejects.toThrow(
+      "disappeared",
+    );
+  });
+
+  it("verifyHeadIntegrity detects in-memory head tampering, missing hashes, and position/link drift", () => {
+    const path = freshPath();
+    const store = new JsonlEventStore({ filePath: path });
+    store.append("s1", makeEvents(2));
+
+    type MutableLog = Array<{
+      globalPosition: number;
+      hash?: string;
+      previousHash?: string;
+      event: { payload: Record<string, unknown> };
+    }>;
+    const log = (store as unknown as { _globalLog: MutableLog })._globalLog;
+
+    // Tampered payload
+    const origPayload = log[1]!.event.payload;
+    log[1]!.event.payload = { tampered: true };
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.event.payload = origPayload;
+
+    // Tampered previousHash
+    const origPrev = log[1]!.previousHash;
+    log[1]!.previousHash = "0".repeat(64);
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.previousHash = origPrev;
+
+    // Tampered hash vs watermark
+    const origHash = log[1]!.hash;
+    log[1]!.hash = "f".repeat(64);
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+
+    // Missing hash field
+    delete log[1]!.hash;
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.hash = origHash;
+
+    // Position mismatch
+    log[1]!.globalPosition = 999;
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.globalPosition = 2;
+
+    expect(store.verifyHeadIntegrity().valid).toBe(true);
   });
 });

@@ -450,3 +450,192 @@ describe("per-tenant isolation — no cross-tenant leakage", () => {
     expect(name).toMatch(/^[0-9a-f]{64}$/);
   });
 });
+
+// =============================================================================
+// A16: Periodic checkpointing, dirty-subsystem flush & JSONL tail replay
+// =============================================================================
+
+describe("periodic checkpointing & JSONL tail replay (A16)", () => {
+  it("skips per-mutation 6-stream snapshot writes below the checkpoint interval and recovers via tail replay on hard crash", async () => {
+    const s1 = makePersistentService();
+    await s1.initialize();
+
+    // Perform audited mutations without calling stop() or snapshotAll()
+    s1.declareIntent("crash-i1", "transfer", "Crash-safe transfer", { toAddress: "0xcrash" });
+    s1.approveIntent("crash-i1", "approved before crash");
+    s1.createEnvelope("crash-env", "Ops");
+    s1.allocateToEnvelope("crash-env", USDC("750"));
+    s1.addSigner("rCrashSignerAAAAAAAAAAAAAAAAAAAA1", "Crash Lead", 2);
+
+    // Default periodic cadence (interval=50) did NOT write all 6 snapshots on every write
+    const { snapshotBaseDir } = tenantPaths(dataDir, OWNER);
+    const snapStore = new FileSnapshotStore(snapshotBaseDir);
+    expect(snapStore.hasSnapshot("_manifest")).toBe(false);
+    // Audit log IS durable immediately
+    expect(s1.readAllEvents().length).toBe(4);
+
+    // Simulate hard crash (discard s1 WITHOUT calling stop()).
+    // New instance restores audited state via deterministic JSONL tail replay!
+    const { sink, events } = captureSink();
+    const s2 = makePersistentService(sink);
+    await s2.initialize();
+
+    expect(s2.getIntent("crash-i1")?.status).toBe("approved");
+    expect(s2.listEnvelopes().find((e) => e.id === "crash-env")?.allocated).toBe("750.000000");
+    expect(
+      s2.getCurrentPolicy().signers.some((sg) => sg.address === "rCrashSignerAAAAAAAAAAAAAAAAAAAA1"),
+    ).toBe(true);
+
+    const crashWarn = events.find((e) => e.op === "restore.crashWindow");
+    expect(crashWarn).toBeDefined();
+    expect(Number(crashWarn?.attributes?.replayedEvents)).toBe(4);
+  });
+
+  it("flushes only dirty subsystems on periodic checkpoint and explicit flush()", async () => {
+    const s1 = new AttestiaService({
+      ownerId: OWNER,
+      defaultCurrency: "USDC",
+      defaultDecimals: 6,
+      persistence: { dataDir, snapshotCadence: "periodic", snapshotIntervalEvents: 2 },
+    });
+    await s1.initialize();
+
+    // Two vault mutations hit snapshotIntervalEvents = 2
+    s1.declareIntent("p-i1", "transfer", "Batch 1", { toAddress: "0x1" });
+    s1.approveIntent("p-i1", "ok");
+
+    // Wait for async periodic checkpoint to complete via flush()
+    await s1.flush();
+
+    const { snapshotBaseDir } = tenantPaths(dataDir, OWNER);
+    const snapStore = new FileSnapshotStore(snapshotBaseDir);
+    expect(snapStore.hasSnapshot("vault")).toBe(true);
+    expect(snapStore.hasSnapshot("_manifest")).toBe(true);
+    // Unmodified subsystems were NOT unnecessarily serialized & fsynced!
+    expect(snapStore.hasSnapshot("treasury")).toBe(false);
+    expect(snapStore.hasSnapshot("governance")).toBe(false);
+    expect(snapStore.hasSnapshot("registrar")).toBe(false);
+  });
+
+  it("replays full intent reject/execute/verify and governance remove/quorum tails on hard crash and supports afterEachMutation dirty flush", async () => {
+    const s1 = makePersistentService();
+    await s1.initialize();
+
+    // Intent 1: declare -> reject
+    s1.declareIntent("tail-rej", "transfer", "Reject tail", { toAddress: "0x1" });
+    s1.rejectIntent("tail-rej", "policy denied");
+
+    // Intent 2: declare -> approve -> execute -> verify
+    s1.declareIntent("tail-ver", "transfer", "Verify tail", { toAddress: "0x2" });
+    s1.approveIntent("tail-ver", "ok");
+    s1.executeIntent("tail-ver", "eip155:1", "0xtxhash");
+    s1.verifyIntent("tail-ver", true);
+
+    // Governance: add two signers -> change quorum -> remove one signer
+    const addr1 = "rTailSignerAAAAAAAAAAAAAAAAAAAAA1";
+    const addr2 = "rTailSignerAAAAAAAAAAAAAAAAAAAAA2";
+    s1.addSigner(addr1, "S1", 2);
+    s1.addSigner(addr2, "S2", 1);
+    s1.changeQuorum(2);
+    s1.removeSigner(addr2);
+
+    // Hard crash without stop() -> recover all via JSONL tail replay
+    const s2 = makePersistentService();
+    await s2.initialize();
+
+    expect(s2.getIntent("tail-rej")?.status).toBe("rejected");
+    expect(s2.getIntent("tail-ver")?.status).toBe("verified");
+    expect(s2.getCurrentPolicy().quorum).toBe(2);
+    expect(s2.getCurrentPolicy().signers.map((s) => s.address)).toEqual([addr1]);
+
+    // Explicit afterEachMutation cadence flushes only dirty subsystem + manifest synchronously
+    const s3 = new AttestiaService({
+      ownerId: "tenant-after-each",
+      defaultCurrency: "USDC",
+      defaultDecimals: 6,
+      persistence: { dataDir, snapshotCadence: "afterEachMutation" },
+    });
+    await s3.initialize();
+    s3.declareIntent("sync-i1", "transfer", "Sync dirty", { toAddress: "0x3" });
+    const { snapshotBaseDir } = tenantPaths(dataDir, "tenant-after-each");
+    const store = new FileSnapshotStore(snapshotBaseDir);
+    expect(store.hasSnapshot("vault")).toBe(true);
+    expect(store.hasSnapshot("_manifest")).toBe(true);
+    expect(store.hasSnapshot("treasury")).toBe(false);
+  });
+
+  it("replays treasury execution/funding-gate tails after snapshot, supports persistent attest + dirty ledger/gov/treasury snapshots, and awaits in-flight flushes on flush/stop", async () => {
+    const s1 = makePersistentService();
+    await s1.initialize();
+
+    // Seed treasury payroll run (approved), distribution (approved), funding request (pending)
+    s1.registerPayee("tp-1", "Alice", "0xAlice");
+    s1.setPaySchedule("tp-1", [
+      { id: "base", name: "Base", type: "base", amount: USDC("1000"), recurring: true, taxable: true },
+    ]);
+    s1.createPayrollRun("tail-run", { start: "2026-01-01", end: "2026-01-31", label: "2026-Jan" });
+    s1.approvePayrollRun("tail-run");
+    s1.createDistribution("tail-dist", "Bonus", "fixed", USDC("100"), [
+      { payeeId: "tp-1", amount: USDC("100") },
+    ]);
+    s1.approveDistribution("tail-dist");
+    s1.submitFunding("tail-fund", "Server", USDC("50"), "requester-1");
+
+    // Take baseline snapshot so pre-execution treasury entities exist on disk
+    s1.snapshotAll();
+
+    // Now perform audited treasury executions + funding approval + persistent attest WITHOUT stop()
+    s1.executePayrollRun("tail-run");
+    s1.executeDistribution("tail-dist");
+    s1.approveFundingGate("tail-fund", "gatekeeper-1", "approved");
+    const report = s1.reconcile({
+      intents: [],
+      ledgerEntries: [],
+      chainEvents: [],
+    });
+    await s1.attest(report);
+    // listTrustedMerkleRoots materializes the dirty tree cleanly
+    expect(s1.listTrustedMerkleRoots()).toHaveLength(1);
+
+    // Hard crash -> s2 replays PAYROLL_EXECUTED, DISTRIBUTION_EXECUTED, FUNDING_GATE_APPROVED
+    const s2 = makePersistentService();
+    await s2.initialize();
+    expect(s2.getPayrollRun("tail-run").status).toBe("executed");
+    expect(s2.getDistribution("tail-dist")?.status).toBe("executed");
+    expect(s2.getFundingRequest("tail-fund").status).toBe("gate1-approved");
+
+    // Exercise _captureStreamState for ledger, treasury, governance, registrar + in-flight flush await on flush() and stop()
+    const s3 = new AttestiaService({
+      ownerId: "tenant-all-streams",
+      defaultCurrency: "USDC",
+      defaultDecimals: 6,
+      persistence: { dataDir, snapshotCadence: "periodic", snapshotIntervalEvents: 1 },
+    });
+    await s3.initialize();
+    s3.ledger.registerAccount({ id: "cash", type: "asset", name: "Cash" });
+    s3.ledger.registerAccount({ id: "rev", type: "income", name: "Revenue" });
+    s3.ledger.append([
+      { id: "l1", accountId: "cash", type: "debit", money: USDC("10"), timestamp: "2026-01-01T00:00:00Z", correlationId: "c1" },
+      { id: "l2", accountId: "rev", type: "credit", money: USDC("10"), timestamp: "2026-01-01T00:00:00Z", correlationId: "c1" },
+    ]);
+    s3.addSigner("rStreamSignerAAAAAAAAAAAAAAAAAAA1", "Lead", 1);
+    // Immediately call flush() while periodic async flush is in flight
+    await s3.flush();
+
+    s3.registerPayee("p2", "Bob", "0xBob");
+    s3.createPayrollRun("r2", { start: "2026-01-01", end: "2026-01-31", label: "Jan" });
+    s3.approvePayrollRun("r2");
+    s3.executePayrollRun("r2");
+    const rep2 = s3.reconcile({ intents: [], ledgerEntries: [], chainEvents: [] });
+    await s3.attest(rep2);
+    // Immediately call stop() while periodic async flush is in flight
+    await s3.stop();
+
+    const { snapshotBaseDir } = tenantPaths(dataDir, "tenant-all-streams");
+    const snapStore = new FileSnapshotStore(snapshotBaseDir);
+    expect(snapStore.hasSnapshot("ledger")).toBe(true);
+    expect(snapStore.hasSnapshot("governance")).toBe(true);
+    expect(snapStore.hasSnapshot("treasury")).toBe(true);
+    expect(snapStore.hasSnapshot("registrar")).toBe(true);
+  });
+});

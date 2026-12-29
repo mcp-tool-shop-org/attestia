@@ -241,21 +241,20 @@ export function createApp(options: CreateAppOptions): AppInstance {
   // ─── Metrics Route ──────────────────────────────────────────────
   if (enableMetrics) {
     if (options.metricsAuth !== undefined) {
-      // Secured: require auth for metrics (prevents reconnaissance)
-      const metricsApp = new Hono<AppEnv>();
-      metricsApp.use("*", authMiddleware(options.metricsAuth));
-      metricsApp.route("/", createMetricsRoute(metricsCollector));
-      app.route("/", metricsApp);
-    } else {
-      // Unsecured: backward compatible for dev/testing
-      app.route("/", createMetricsRoute(metricsCollector));
+      // Secured: scope metrics auth strictly to /metrics (prevents
+      // reconnaissance without leaking auth middleware onto /public/* or /api/*)
+      app.use("/metrics", authMiddleware(options.metricsAuth));
     }
+    app.route("/", createMetricsRoute(metricsCollector));
   }
 
   // ─── Public Routes (no auth required) ──────────────────────────
   const publicVerify = createPublicVerifyRoutes(options.publicVerify, sweepIntervalMs);
   app.route("/public/v1/verify", publicVerify.routes);
-  app.route("/public/v1/proofs", createPublicProofRoutes());
+  app.route(
+    "/public/v1/proofs",
+    createPublicProofRoutes((root) => tenantRegistry.isTrustedMerkleRoot(root)),
+  );
   app.route("/public/v1/compliance", createPublicComplianceRoutes());
   app.route("/public/v1", createPublicOpenApiRoutes());
 

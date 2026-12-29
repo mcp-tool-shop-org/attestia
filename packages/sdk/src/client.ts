@@ -109,6 +109,11 @@ export interface ListIntentsParams {
 export interface GlobalStateHash {
   readonly hash: string;
   readonly computedAt: string;
+  readonly subsystems?: {
+    readonly ledger: string;
+    readonly registrum: string;
+    readonly chains?: Readonly<Record<string, string>> | undefined;
+  } | undefined;
 }
 
 /**
@@ -161,6 +166,7 @@ export interface AttestationProofPackage {
  */
 export interface ProofVerificationResult {
   readonly valid: boolean;
+  readonly reason?: string | undefined;
   readonly verifiedAt: string;
 }
 

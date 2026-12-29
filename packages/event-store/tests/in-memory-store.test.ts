@@ -538,3 +538,85 @@ describe("query", () => {
     expect(store.globalPosition()).toBe(5);
   });
 });
+
+// =============================================================================
+// O(1) Head Integrity Watermark (A18)
+// =============================================================================
+
+describe("verifyHeadIntegrity (O(1) watermark)", () => {
+  it("reports valid for empty and multi-event stores without full rescan", () => {
+    const store = new InMemoryEventStore();
+    expect(store.verifyHeadIntegrity()).toEqual({
+      valid: true,
+      lastVerifiedPosition: 0,
+      errors: [],
+    });
+
+    store.append("stream-1", makeEvents(5));
+    store.append("stream-2", makeEvents(3));
+
+    const headResult = store.verifyHeadIntegrity();
+    expect(headResult.valid).toBe(true);
+    expect(headResult.lastVerifiedPosition).toBe(8);
+    expect(headResult.errors).toEqual([]);
+  });
+
+  it("fails closed when the head event payload is tampered in memory", () => {
+    const store = new InMemoryEventStore();
+    store.append("stream-1", makeEvents(3));
+
+    // Tamper with the head event payload directly
+    const internalLog = (store as unknown as { _globalLog: Array<{ event: { payload: Record<string, unknown> } }> })._globalLog;
+    internalLog[2]!.event.payload = { tampered: true };
+
+    const headResult = store.verifyHeadIntegrity();
+    expect(headResult.valid).toBe(false);
+    expect(headResult.errors.length).toBeGreaterThan(0);
+  });
+
+  it("fails closed when an event is removed from memory", () => {
+    const store = new InMemoryEventStore();
+    store.append("stream-1", makeEvents(3));
+
+    const internalLog = (store as unknown as { _globalLog: unknown[] })._globalLog;
+    internalLog.pop();
+
+    const headResult = store.verifyHeadIntegrity();
+    expect(headResult.valid).toBe(false);
+    expect(headResult.errors.length).toBeGreaterThan(0);
+  });
+
+  it("fails closed after a full verifyIntegrity detects historical tampering", () => {
+    const store = new InMemoryEventStore();
+    store.append("stream-1", makeEvents(4));
+
+    const internalLog = (store as unknown as { _globalLog: Array<{ event: { payload: Record<string, unknown> } }> })._globalLog;
+    internalLog[0]!.event.payload = { tampered: true };
+
+    expect(store.verifyIntegrity().valid).toBe(false);
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+  });
+
+  it("fails closed on missing hash, hash watermark mismatch, and previousHash mismatch", () => {
+    const store = new InMemoryEventStore();
+    store.append("stream-1", makeEvents(2));
+
+    type MutableLog = Array<{ hash?: string; previousHash?: string }>;
+    const log = (store as unknown as { _globalLog: MutableLog })._globalLog;
+
+    const origPrev = log[1]!.previousHash;
+    log[1]!.previousHash = "0".repeat(64);
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.previousHash = origPrev;
+
+    const origHash = log[1]!.hash;
+    log[1]!.hash = "f".repeat(64);
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+
+    delete log[1]!.hash;
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.hash = origHash;
+
+    expect(store.verifyHeadIntegrity().valid).toBe(true);
+  });
+});

@@ -34,6 +34,13 @@ import {
   fsyncSync,
   renameSync,
 } from "node:fs";
+import {
+  mkdir as mkdirAsync,
+  open as openAsync,
+  rename as renameAsync,
+  unlink as unlinkAsync,
+  readdir as readdirAsync,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
@@ -136,6 +143,11 @@ export interface SnapshotStore {
    * Overwrites any existing snapshot for the same stream at the same version.
    */
   save(options: SaveSnapshotOptions): void;
+
+  /**
+   * Optional async non-blocking variant of {@link save}.
+   */
+  saveAsync?(options: SaveSnapshotOptions): Promise<void>;
 
   /**
    * Load the latest snapshot for a stream.
@@ -484,6 +496,90 @@ export class FileSnapshotStore implements SnapshotStore {
     if (this._maxSnapshotsPerStream !== undefined) {
       this.prune(options.streamId, { keep: this._maxSnapshotsPerStream });
     }
+  }
+
+  /**
+   * Async non-blocking variant of {@link save} using `node:fs/promises`.
+   * Writes to a temp file, calls `handle.sync()`, atomically renames into place,
+   * and auto-prunes old versions without blocking the Node.js event loop.
+   */
+  async saveAsync(options: SaveSnapshotOptions): Promise<void> {
+    const dir = this._streamDir(options.streamId);
+    await mkdirAsync(dir, { recursive: true });
+
+    const snapshot: StoredSnapshot = {
+      streamId: options.streamId,
+      version: options.version,
+      state: options.state,
+      createdAt: new Date().toISOString(),
+      stateHash: computeSnapshotHash(options.state),
+      hashAlgorithm: "sha256",
+    };
+
+    const filePath = this._snapshotPath(options.streamId, options.version);
+    const serialized = JSON.stringify(snapshot, null, 2);
+    const tmpPath = `${filePath}.${process.pid}.tmp`;
+
+    const handle = await openAsync(tmpPath, "w");
+    try {
+      await handle.writeFile(serialized, "utf-8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await renameAsync(tmpPath, filePath);
+
+    emitSnapshot(this._telemetry, {
+      op: "snapshot.save",
+      level: "info",
+      outcome: "ok",
+      attributes: {
+        version: options.version,
+        bytes: Buffer.byteLength(serialized, "utf-8"),
+      },
+    });
+
+    if (this._maxSnapshotsPerStream !== undefined) {
+      await this._pruneAsync(options.streamId, this._maxSnapshotsPerStream);
+    }
+  }
+
+  private async _pruneAsync(streamId: string, keep: number): Promise<void> {
+    const dir = this._streamDir(streamId);
+    let files: string[];
+    try {
+      files = await readdirAsync(dir);
+    } catch {
+      return;
+    }
+    const versions: number[] = [];
+    for (const file of files) {
+      const match = file.match(/^(\d+)\.json$/);
+      if (match !== null) {
+        versions.push(Number(match[1]));
+      }
+    }
+    versions.sort((a, b) => a - b);
+    if (versions.length <= keep) {
+      return;
+    }
+    const toDelete = versions.slice(0, versions.length - keep);
+    let deleted = 0;
+    for (const version of toDelete) {
+      try {
+        await unlinkAsync(this._snapshotPath(streamId, version));
+        deleted++;
+      } catch {
+        // Already gone
+      }
+    }
+    const kept = versions.length - deleted;
+    emitSnapshot(this._telemetry, {
+      op: "snapshot.prune",
+      level: "info",
+      outcome: "ok",
+      attributes: { deleted, kept },
+    });
   }
 
   load(streamId: string): StoredSnapshot | undefined {

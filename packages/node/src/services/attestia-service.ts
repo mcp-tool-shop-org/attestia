@@ -95,6 +95,7 @@ import {
   computeGlobalStateHash,
 } from "@attestia/verify";
 import type { ReplayInput, ReplayResult, VerificationResult, GlobalStateHash } from "@attestia/verify";
+import { MerkleTree, hashAttestation } from "@attestia/proof";
 import { NOOP_TELEMETRY } from "@attestia/types";
 import type { Telemetry, DomainEvent, Money } from "@attestia/types";
 import { tenantPaths } from "./persistence-paths.js";
@@ -191,14 +192,23 @@ export interface PersistenceConfig {
   readonly dataDir: string;
   /**
    * When to write subsystem snapshots:
-   * - "afterEachMutation" (default): snapshot synchronously after every
-   *   successful mutation, so a restart loses at most the un-acknowledged tail of
-   *   the event log (the documented crash window).
-   * - "onShutdown": snapshot only in {@link AttestiaService.stop}. Faster
-   *   per-mutation, but a hard crash falls back to the last clean snapshot and a
-   *   larger replay-from-log gap (surfaced as a telemetry WARN on next boot).
+   * - "periodic" (default): track dirty subsystems per mutation and flush only
+   *   dirty snapshots asynchronously every {@link snapshotIntervalEvents}
+   *   mutations (default 50), plus a complete flush on {@link AttestiaService.flush}
+   *   and {@link AttestiaService.stop}. Normal writes perform only 1 fail-closed
+   *   JSONL event append (instead of 7 synchronous fsyncs); un-snapshotted tail
+   *   events are replayed deterministically in {@link AttestiaService.restoreAll}.
+   * - "afterEachMutation": flush only dirty subsystems + manifest synchronously
+   *   after each mutation.
+   * - "onShutdown": snapshot only in {@link AttestiaService.stop} or explicit
+   *   {@link AttestiaService.snapshotAll}.
    */
-  readonly snapshotCadence?: "afterEachMutation" | "onShutdown";
+  readonly snapshotCadence?: "periodic" | "afterEachMutation" | "onShutdown";
+  /**
+   * Number of audited mutations between periodic dirty-subsystem checkpoints
+   * when `snapshotCadence` is `"periodic"`. Default: 50.
+   */
+  readonly snapshotIntervalEvents?: number;
   /** How many snapshots to retain per subsystem stream before pruning. Default 5. */
   readonly maxSnapshotsPerStream?: number;
   /**
@@ -269,6 +279,8 @@ const SNAPSHOT_STREAMS = {
   manifest: "_manifest",
 } as const;
 
+type SubsystemStream = "ledger" | "registrar" | "vault" | "treasury" | "governance";
+
 /** Shape of the crash-consistency manifest snapshot. */
 interface SnapshotManifest {
   /** The event log's globalPosition at the moment the snapshot set was written. */
@@ -294,11 +306,17 @@ export class AttestiaService {
    */
   readonly eventStore: EventStore & {
     verifyIntegrity(): EventStoreIntegrityResult;
+    verifyHeadIntegrity?(): EventStoreIntegrityResult;
   };
   readonly registrar: StructuralRegistrar;
   readonly governanceStore: GovernanceStore;
 
   private readonly _attestations: AttestationRecord[] = [];
+  private readonly _attestationIndexById = new Map<string, number>();
+  private readonly _attestationHashes: string[] = [];
+  private _cachedMerkleTree: MerkleTree | null = null;
+  private _merkleTreeDirty = true;
+  private readonly _trustedMerkleRoots = new Set<string>();
   private _ready = false;
 
   // ─── Persistence state (all undefined in default in-memory mode) ──────────
@@ -309,6 +327,11 @@ export class AttestiaService {
   private readonly _snapshotStore: SnapshotStore | undefined;
   /** True iff persistence is configured — gates every append/snapshot call. */
   private readonly _persistent: boolean;
+  /** Subsystems modified since the last checkpoint flush. */
+  private readonly _dirtyStreams = new Set<SubsystemStream>();
+  private _mutationsSinceSnapshot = 0;
+  private _lastSnapshottedLedgerCount = 0;
+  private _inFlightFlush: Promise<void> | null = null;
 
   constructor(config: AttestiaServiceConfig) {
     this._config = config;
@@ -429,7 +452,7 @@ export class AttestiaService {
   ): T {
     this._audit(streamId, type, payload);
     const result = apply();
-    this._snapshotIfCadence();
+    this._markDirtyAndCheckCadence(streamIdToSubsystem(streamId));
     return result;
   }
 
@@ -451,6 +474,7 @@ export class AttestiaService {
         description,
         declaredBy: this._config.ownerId,
         params,
+        ...(envelopeId !== undefined ? { envelopeId } : {}),
       },
       () =>
         this.vault.declareIntent(
@@ -467,7 +491,11 @@ export class AttestiaService {
     return this._mutate(
       "vault",
       ATTESTIA_EVENTS.INTENT_APPROVED,
-      { intentId: id, approvedBy: this._config.ownerId },
+      {
+        intentId: id,
+        approvedBy: this._config.ownerId,
+        ...(reason !== undefined ? { reason } : {}),
+      },
       () => this.vault.approveIntent(id, reason),
     );
   }
@@ -485,7 +513,7 @@ export class AttestiaService {
     return this._mutate(
       "vault",
       ATTESTIA_EVENTS.INTENT_EXECUTED,
-      { intentId: id, correlationId: txHash },
+      { intentId: id, correlationId: txHash, chainId, txHash },
       () => {
         this.vault.markIntentExecuting(id);
         return this.vault.recordIntentExecution(id, chainId, txHash);
@@ -501,7 +529,12 @@ export class AttestiaService {
     return this._mutate(
       "vault",
       ATTESTIA_EVENTS.INTENT_VERIFIED,
-      { intentId: id, verifiedAt: new Date().toISOString() },
+      {
+        intentId: id,
+        verifiedAt: new Date().toISOString(),
+        matched,
+        ...(discrepancies !== undefined ? { discrepancies } : {}),
+      },
       () => this.vault.verifyIntent(id, matched, discrepancies),
     );
   }
@@ -527,19 +560,27 @@ export class AttestiaService {
   // implemented here off the snapshot (see exports_needed note in the report).
 
   registerPayee(id: string, name: string, address: string, chainId?: string): Payee {
-    return this.treasury.registerPayee(id, name, address, chainId);
+    const payee = this.treasury.registerPayee(id, name, address, chainId);
+    this._dirtyStreams.add("treasury");
+    return payee;
   }
 
   setPaySchedule(payeeId: string, components: readonly PayComponent[]) {
-    return this.treasury.setPaySchedule(payeeId, components);
+    const schedule = this.treasury.setPaySchedule(payeeId, components);
+    this._dirtyStreams.add("treasury");
+    return schedule;
   }
 
   createPayrollRun(id: string, period: PayPeriod): PayrollRun {
-    return this.treasury.createPayrollRun(id, period);
+    const run = this.treasury.createPayrollRun(id, period);
+    this._dirtyStreams.add("treasury");
+    return run;
   }
 
   approvePayrollRun(id: string): PayrollRun {
-    return this.treasury.approvePayrollRun(id);
+    const run = this.treasury.approvePayrollRun(id);
+    this._dirtyStreams.add("treasury");
+    return run;
   }
 
   executePayrollRun(id: string): PayrollRun {
@@ -573,11 +614,15 @@ export class AttestiaService {
     pool: Money,
     recipients: readonly DistributionRecipient[],
   ): DistributionPlan {
-    return this.treasury.createDistribution(id, name, strategy, pool, recipients);
+    const plan = this.treasury.createDistribution(id, name, strategy, pool, recipients);
+    this._dirtyStreams.add("treasury");
+    return plan;
   }
 
   approveDistribution(id: string): DistributionPlan {
-    return this.treasury.approveDistribution(id);
+    const plan = this.treasury.approveDistribution(id);
+    this._dirtyStreams.add("treasury");
+    return plan;
   }
 
   computeDistribution(id: string): DistributionResult {
@@ -610,7 +655,9 @@ export class AttestiaService {
   }
 
   submitFunding(id: string, description: string, amount: Money, requestedBy: string): FundingRequest {
-    return this.treasury.submitFunding(id, description, amount, requestedBy);
+    const req = this.treasury.submitFunding(id, description, amount, requestedBy);
+    this._dirtyStreams.add("treasury");
+    return req;
   }
 
   approveFundingGate(id: string, approvedBy: string, reason?: string): FundingRequest {
@@ -620,17 +667,26 @@ export class AttestiaService {
     return this._mutate(
       "treasury",
       ATTESTIA_EVENTS.FUNDING_GATE_APPROVED,
-      { gateId: id, approverId: approvedBy, level },
+      {
+        gateId: id,
+        approverId: approvedBy,
+        level,
+        ...(reason !== undefined ? { reason } : {}),
+      },
       () => this.treasury.approveFundingGate(id, approvedBy, reason),
     );
   }
 
   rejectFunding(id: string, rejectedBy: string, reason?: string): FundingRequest {
-    return this.treasury.rejectFunding(id, rejectedBy, reason);
+    const req = this.treasury.rejectFunding(id, rejectedBy, reason);
+    this._dirtyStreams.add("treasury");
+    return req;
   }
 
   executeFunding(id: string): FundingRequest {
-    return this.treasury.executeFunding(id);
+    const req = this.treasury.executeFunding(id);
+    this._dirtyStreams.add("treasury");
+    return req;
   }
 
   getFundingRequest(id: string): FundingRequest {
@@ -645,7 +701,9 @@ export class AttestiaService {
   // ─── Vault budgets / portfolio delegators (additive) ───────────────
 
   createEnvelope(id: string, name: string, category?: string): Envelope {
-    return this.vault.createEnvelope(id, name, category);
+    const env = this.vault.createEnvelope(id, name, category);
+    this._dirtyStreams.add("vault");
+    return env;
   }
 
   allocateToEnvelope(envelopeId: string, amount: Money): Envelope {
@@ -657,6 +715,7 @@ export class AttestiaService {
         envelopeId,
         amount: amount.amount,
         currency: amount.currency,
+        decimals: amount.decimals,
       },
       () => this.vault.allocateToEnvelope(envelopeId, amount),
     );
@@ -700,6 +759,9 @@ export class AttestiaService {
         addedBy: this._config.ownerId,
         // newSignerCount AFTER this add (the store has not applied it yet).
         newSignerCount: this.governanceStore.signerCount + 1,
+        label,
+        ...(weight !== undefined ? { weight } : {}),
+        ...(publicKey !== undefined ? { publicKey } : {}),
       },
       () => {
         try {
@@ -816,13 +878,74 @@ export class AttestiaService {
       });
     }
     const attestation = await this.reconciler.attest(report);
+    const index = this._attestations.length;
     this._attestations.push(attestation);
-    this._snapshotIfCadence();
+    this._attestationIndexById.set(attestation.id, index);
+    this._attestationHashes.push(hashAttestation(attestation));
+    this._merkleTreeDirty = true;
+    this._markDirtyAndCheckCadence("registrar");
     return attestation;
   }
 
   listAttestations(): readonly AttestationRecord[] {
     return this._attestations;
+  }
+
+  /**
+   * O(1) lookup of an attestation's leaf index in the Merkle tree, or -1 if absent.
+   */
+  getAttestationIndex(id: string): number {
+    return this._attestationIndexById.get(id) ?? -1;
+  }
+
+  /**
+   * Return the cached attestation Merkle tree, leaf hashes, and root.
+   *
+   * Rebuilds only when new attestations have been appended since the last
+   * build, and records every produced root in the historical trusted root set
+   * so previously issued proofs remain verifiable after subsequent attestations.
+   */
+  getAttestationTree(): {
+    readonly tree: MerkleTree;
+    readonly attestations: readonly AttestationRecord[];
+    readonly hashes: readonly string[];
+    readonly root: string | null;
+  } {
+    if (this._merkleTreeDirty || this._cachedMerkleTree === null) {
+      this._cachedMerkleTree = MerkleTree.build(this._attestationHashes);
+      this._merkleTreeDirty = false;
+      const root = this._cachedMerkleTree.getRoot();
+      if (root !== null) {
+        this._trustedMerkleRoots.add(root);
+      }
+    }
+    return {
+      tree: this._cachedMerkleTree,
+      attestations: this._attestations,
+      hashes: this._attestationHashes,
+      root: this._cachedMerkleTree.getRoot(),
+    };
+  }
+
+  /**
+   * Check whether a Merkle root belongs to this node's historical attestation
+   * root registry (current or prior genuine attestation tree root).
+   */
+  isTrustedMerkleRoot(root: string): boolean {
+    if (this._merkleTreeDirty && this._attestations.length > 0) {
+      this.getAttestationTree();
+    }
+    return this._trustedMerkleRoots.has(root);
+  }
+
+  /**
+   * List all historical trusted Merkle roots produced by this service.
+   */
+  listTrustedMerkleRoots(): readonly string[] {
+    if (this._merkleTreeDirty && this._attestations.length > 0) {
+      this.getAttestationTree();
+    }
+    return [...this._trustedMerkleRoots];
   }
 
   // ─── Export ──────────────────────────────────────────────────────
@@ -851,11 +974,19 @@ export class AttestiaService {
   // ─── Health & Integrity ──────────────────────────────────────────
 
   /**
-   * Verify event store integrity and check writability.
-   * Called during startup self-check and by /ready deep health.
+   * Check event store integrity and writability in O(1) for readiness probes
+   * (`GET /ready`).
+   *
+   * Uses the store's constant-time chain-head watermark check when available,
+   * avoiding synchronous O(N) full-log re-hashing on every probe while still
+   * failing closed on corruption or external tampering. Startup initialization
+   * (`initialize()`) continues to run full `verifyIntegrity()`.
    */
   checkEventStoreWritable(): { writable: boolean; integrity: EventStoreIntegrityResult } {
-    const integrity = this.eventStore.verifyIntegrity();
+    const integrity =
+      typeof this.eventStore.verifyHeadIntegrity === "function"
+        ? this.eventStore.verifyHeadIntegrity()
+        : this.eventStore.verifyIntegrity();
     // Check write capability by verifying the store exists and is functional
     const writable = integrity.valid;
     return { writable, integrity };
@@ -913,15 +1044,173 @@ export class AttestiaService {
       version: eventPosition,
       state: manifest,
     });
+    this._dirtyStreams.clear();
+    this._mutationsSinceSnapshot = 0;
+    this._lastSnapshottedLedgerCount = this.ledger.getEntries().length;
   }
 
-  /** Snapshot only when cadence is afterEachMutation (default). No-op otherwise. */
-  private _snapshotIfCadence(): void {
-    if (this._snapshotStore === undefined) return;
-    const cadence = this._persistence?.snapshotCadence ?? "afterEachMutation";
-    if (cadence === "afterEachMutation") {
-      this.snapshotAll();
+  /** Capture state for a single subsystem stream. */
+  private _captureStreamState(stream: SubsystemStream): unknown {
+    switch (stream) {
+      case "ledger":
+        return this.ledger.snapshot();
+      case "registrar":
+        return this.registrar.snapshot();
+      case "vault":
+        return this.vault.snapshot();
+      case "treasury":
+        return this.treasury.snapshot();
+      case "governance":
+        return this.governanceStore.getEventHistory();
     }
+  }
+
+  /** Collect streams modified since the last checkpoint (including direct ledger appends). */
+  private _collectDirtyStreams(): SubsystemStream[] {
+    const currentLedgerCount = this.ledger.getEntries().length;
+    if (currentLedgerCount !== this._lastSnapshottedLedgerCount) {
+      this._dirtyStreams.add("ledger");
+    }
+    return [...this._dirtyStreams];
+  }
+
+  /** Synchronously flush only dirty subsystems + manifest. */
+  private _snapshotDirtySync(): void {
+    if (this._snapshotStore === undefined) return;
+    const dirty = this._collectDirtyStreams();
+    if (dirty.length === 0) return;
+
+    const store = this._snapshotStore;
+    const eventPosition = this.eventStore.globalPosition();
+
+    for (const stream of dirty) {
+      store.save({
+        streamId: SNAPSHOT_STREAMS[stream],
+        version: eventPosition,
+        state: this._captureStreamState(stream),
+      });
+    }
+
+    const manifest: SnapshotManifest = {
+      eventPosition,
+      ts: new Date().toISOString(),
+    };
+    store.save({
+      streamId: SNAPSHOT_STREAMS.manifest,
+      version: eventPosition,
+      state: manifest,
+    });
+
+    this._dirtyStreams.clear();
+    this._mutationsSinceSnapshot = 0;
+    this._lastSnapshottedLedgerCount = this.ledger.getEntries().length;
+  }
+
+  /**
+   * Single-flight async flush of dirty subsystem snapshots + manifest.
+   * Uses `FileSnapshotStore.saveAsync()` when available so checkpoints do not
+   * block the Node.js event loop.
+   */
+  private _flushDirtyAsync(): Promise<void> {
+    if (this._snapshotStore === undefined) return Promise.resolve();
+    if (this._inFlightFlush !== null) return this._inFlightFlush;
+
+    const store = this._snapshotStore;
+    const run = async (): Promise<void> => {
+      const dirty = this._collectDirtyStreams();
+      if (dirty.length === 0) return;
+
+      const eventPosition = this.eventStore.globalPosition();
+      const ledgerCountAtCapture = this.ledger.getEntries().length;
+      const captured: Array<{ stream: SubsystemStream; state: unknown }> = dirty.map(
+        (stream) => ({
+          stream,
+          state: this._captureStreamState(stream),
+        }),
+      );
+
+      // Clear dirty set before awaiting I/O so mutations arriving mid-flush
+      // mark themselves dirty again for the next flush.
+      for (const item of captured) {
+        this._dirtyStreams.delete(item.stream);
+      }
+      this._mutationsSinceSnapshot = 0;
+
+      const save = (opts: { streamId: string; version: number; state: unknown }) =>
+        typeof store.saveAsync === "function"
+          ? store.saveAsync(opts)
+          : Promise.resolve(store.save(opts));
+
+      for (const item of captured) {
+        await save({
+          streamId: SNAPSHOT_STREAMS[item.stream],
+          version: eventPosition,
+          state: item.state,
+        });
+      }
+
+      const manifest: SnapshotManifest = {
+        eventPosition,
+        ts: new Date().toISOString(),
+      };
+      await save({
+        streamId: SNAPSHOT_STREAMS.manifest,
+        version: eventPosition,
+        state: manifest,
+      });
+
+      this._lastSnapshottedLedgerCount = ledgerCountAtCapture;
+    };
+
+    const promise = run().finally(() => {
+      if (this._inFlightFlush === promise) {
+        this._inFlightFlush = null;
+      }
+    });
+    this._inFlightFlush = promise;
+    return promise;
+  }
+
+  /**
+   * Mark a subsystem dirty after a mutation and trigger snapshot flushing
+   * according to {@link PersistenceConfig.snapshotCadence}.
+   */
+  private _markDirtyAndCheckCadence(stream: SubsystemStream): void {
+    if (this._snapshotStore === undefined) return;
+    this._dirtyStreams.add(stream);
+    this._mutationsSinceSnapshot++;
+
+    const cadence = this._persistence?.snapshotCadence ?? "periodic";
+    if (cadence === "afterEachMutation") {
+      this._snapshotDirtySync();
+      return;
+    }
+    if (cadence === "periodic") {
+      const interval = Math.max(1, this._persistence?.snapshotIntervalEvents ?? 50);
+      if (this._mutationsSinceSnapshot >= interval) {
+        void this._flushDirtyAsync().catch((err) => {
+          this._telemetry.record({
+            package: "@attestia/node",
+            op: "snapshot.periodicFlush",
+            level: "warn",
+            outcome: "degraded",
+            message: `Periodic async snapshot flush failed (${err instanceof Error ? err.message : String(err)}); audit log remains durable`,
+          });
+        });
+      }
+    }
+  }
+
+  /**
+   * Explicitly flush any in-flight async snapshot and persist all dirty
+   * subsystem state to disk. Safe no-op in in-memory mode.
+   */
+  async flush(): Promise<void> {
+    if (this._snapshotStore === undefined) return;
+    if (this._inFlightFlush !== null) {
+      await this._inFlightFlush;
+    }
+    this._snapshotDirtySync();
   }
 
   /**
@@ -1024,7 +1313,8 @@ export class AttestiaService {
       }
     }
 
-    // Crash-window detection: compare live log position to the manifest stamp.
+    // Crash-window detection + deterministic JSONL tail replay: compare live
+    // log position to the manifest stamp.
     const manifestSnap = this._loadSnapshot(store, SNAPSHOT_STREAMS.manifest);
     const stampedPosition =
       manifestSnap !== undefined
@@ -1032,8 +1322,10 @@ export class AttestiaService {
         : 0;
     const livePosition = this.eventStore.globalPosition();
     if (livePosition > stampedPosition) {
-      // NEVER silently proceed: these are audited mutations not present in the
-      // restored snapshot state — the documented crash window.
+      const tailEvents = this.eventStore.readAll({ fromPosition: stampedPosition + 1 });
+      const replayedEvents = this._replayTailEvents(tailEvents);
+      // NEVER silently proceed: emit a structured warn reporting the gap and
+      // how many audited tail events were replayed from the durable JSONL log.
       this._telemetry.record({
         package: "@attestia/node",
         op: "restore.crashWindow",
@@ -1043,12 +1335,12 @@ export class AttestiaService {
           gap: livePosition - stampedPosition,
           stampedPosition,
           livePosition,
+          replayedEvents,
         },
         message:
           `Event log is ahead of the latest snapshot by ${livePosition - stampedPosition} ` +
-          `event(s) (snapshot@${stampedPosition}, log@${livePosition}). These are ` +
-          `un-acknowledged mutations present in the audit log but not the restored ` +
-          `snapshot state — the documented crash window. Audit truth is the event log.`,
+          `event(s) (snapshot@${stampedPosition}, log@${livePosition}); replayed ${replayedEvents} ` +
+          `audited tail event(s) from the durable JSONL event log.`,
       });
     } else if (stampedPosition > livePosition) {
       // DUR-COMPOSED-002: the REVERSE anomaly. The latest snapshot was stamped
@@ -1130,18 +1422,219 @@ export class AttestiaService {
   }
 
   /**
+   * Deterministically replay durable JSONL tail events committed after the last
+   * snapshot manifest checkpoint. Ensures mutations survive hard crashes under
+   * periodic checkpointing without requiring synchronous per-mutation snapshots.
+   */
+  private _replayTailEvents(events: readonly StoredEvent[]): number {
+    let replayed = 0;
+    for (const stored of events) {
+      const { type, payload } = stored.event;
+      const p = payload as Record<string, unknown>;
+      try {
+        switch (type) {
+          case ATTESTIA_EVENTS.INTENT_DECLARED: {
+            const intentId = p["intentId"];
+            const kind = p["kind"];
+            const description = p["description"];
+            const params = p["params"];
+            const envelopeId = p["envelopeId"];
+            if (
+              typeof intentId === "string" &&
+              typeof kind === "string" &&
+              typeof description === "string" &&
+              this.vault.intents.getIntent(intentId) === undefined
+            ) {
+              this.vault.declareIntent(
+                intentId,
+                kind as Parameters<Vault["declareIntent"]>[1],
+                description,
+                (params ?? {}) as Parameters<Vault["declareIntent"]>[3],
+                typeof envelopeId === "string" ? envelopeId : undefined,
+              );
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.INTENT_APPROVED: {
+            const intentId = p["intentId"];
+            const reason = p["reason"];
+            if (
+              typeof intentId === "string" &&
+              this.vault.intents.getIntent(intentId)?.status === "declared"
+            ) {
+              this.vault.approveIntent(
+                intentId,
+                typeof reason === "string" ? reason : undefined,
+              );
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.INTENT_REJECTED: {
+            const intentId = p["intentId"];
+            const reason = p["reason"];
+            if (
+              typeof intentId === "string" &&
+              this.vault.intents.getIntent(intentId)?.status === "declared"
+            ) {
+              this.vault.rejectIntent(
+                intentId,
+                typeof reason === "string" ? reason : "",
+              );
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.INTENT_EXECUTED: {
+            const intentId = p["intentId"];
+            const chainId = typeof p["chainId"] === "string" ? p["chainId"] : "unknown";
+            const txHash =
+              typeof p["txHash"] === "string"
+                ? p["txHash"]
+                : typeof p["correlationId"] === "string"
+                  ? p["correlationId"]
+                  : "";
+            if (
+              typeof intentId === "string" &&
+              this.vault.intents.getIntent(intentId)?.status === "approved"
+            ) {
+              this.vault.markIntentExecuting(intentId);
+              this.vault.recordIntentExecution(intentId, chainId, txHash);
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.INTENT_VERIFIED: {
+            const intentId = p["intentId"];
+            const matched = typeof p["matched"] === "boolean" ? p["matched"] : true;
+            const discrepancies = Array.isArray(p["discrepancies"])
+              ? p["discrepancies"].filter((d): d is string => typeof d === "string")
+              : undefined;
+            if (
+              typeof intentId === "string" &&
+              this.vault.intents.getIntent(intentId)?.status === "executed"
+            ) {
+              this.vault.verifyIntent(intentId, matched, discrepancies);
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.BUDGET_ALLOCATED: {
+            const envelopeId = p["envelopeId"];
+            const amount = p["amount"];
+            const currency = p["currency"];
+            const decimals =
+              typeof p["decimals"] === "number"
+                ? p["decimals"]
+                : this._config.defaultDecimals;
+            if (
+              typeof envelopeId === "string" &&
+              typeof amount === "string" &&
+              typeof currency === "string"
+            ) {
+              if (!this.listEnvelopes().some((e) => e.id === envelopeId)) {
+                this.vault.createEnvelope(envelopeId, envelopeId);
+              }
+              this.vault.allocateToEnvelope(envelopeId, {
+                amount,
+                currency,
+                decimals,
+              });
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.GOVERNANCE_SIGNER_ADDED: {
+            const address = p["signerAddress"];
+            const label = typeof p["label"] === "string" ? p["label"] : String(address ?? "");
+            const weight = typeof p["weight"] === "number" ? p["weight"] : undefined;
+            const publicKey = typeof p["publicKey"] === "string" ? p["publicKey"] : undefined;
+            if (
+              typeof address === "string" &&
+              !this.governanceStore
+                .getCurrentPolicy()
+                .signers.some((s) => s.address === address)
+            ) {
+              this.governanceStore.addSigner(address, label, weight, publicKey);
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.GOVERNANCE_SIGNER_REMOVED: {
+            const address = p["signerAddress"];
+            if (
+              typeof address === "string" &&
+              this.governanceStore
+                .getCurrentPolicy()
+                .signers.some((s) => s.address === address)
+            ) {
+              this.governanceStore.removeSigner(address);
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.GOVERNANCE_QUORUM_CHANGED: {
+            const newQuorum = p["newQuorum"];
+            if (typeof newQuorum === "number") {
+              this.governanceStore.changeQuorum(newQuorum);
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.FUNDING_GATE_APPROVED: {
+            const gateId = p["gateId"];
+            const approverId = p["approverId"];
+            const reason = typeof p["reason"] === "string" ? p["reason"] : undefined;
+            if (typeof gateId === "string" && typeof approverId === "string") {
+              this.treasury.approveFundingGate(gateId, approverId, reason);
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.PAYROLL_EXECUTED: {
+            const runId = p["runId"];
+            if (typeof runId === "string") {
+              this.treasury.executePayrollRun(runId);
+              replayed++;
+            }
+            break;
+          }
+          case ATTESTIA_EVENTS.DISTRIBUTION_EXECUTED: {
+            const planId = p["planId"];
+            if (typeof planId === "string") {
+              this.treasury.executeDistribution(planId);
+              replayed++;
+            }
+            break;
+          }
+          default:
+            break;
+        }
+      } catch {
+        // Non-replayable or already-applied tail event — leave snapshot state
+        // intact and continue replaying subsequent audited events.
+      }
+    }
+    return replayed;
+  }
+
+  /**
    * Initialize the service with startup self-checks.
    *
    * In persistent mode this ALSO rehydrates every subsystem from its latest
-   * verified snapshot (restore path) before the writability check, so a restart
-   * comes up with full state. Sets _ready based on event store integrity.
+   * verified snapshot (restore path) before running full hash-chain
+   * verification at startup. Sets _ready based on event store integrity.
    */
   async initialize(): Promise<void> {
     if (this._persistent) {
       this.restoreAll();
     }
-    const { writable } = this.checkEventStoreWritable();
-    this._ready = writable;
+    // Full hash-chain verification runs at startup; readiness probes use O(1)
+    // watermark verification via checkEventStoreWritable().
+    const integrity = this.eventStore.verifyIntegrity();
+    this._ready = integrity.valid;
+    this._lastSnapshottedLedgerCount = this.ledger.getEntries().length;
   }
 
   // ─── Lifecycle ─────────────────────────────────────────────────────
@@ -1151,12 +1644,31 @@ export class AttestiaService {
   }
 
   async stop(): Promise<void> {
-    // Always flush a final snapshot in persistent mode so a clean shutdown loses
-    // nothing, regardless of cadence.
+    // Await any in-flight periodic flush, then write a complete final snapshot
+    // in persistent mode so a clean shutdown loses nothing regardless of cadence.
+    if (this._inFlightFlush !== null) {
+      await this._inFlightFlush;
+    }
     if (this._snapshotStore !== undefined) {
       this.snapshotAll();
     }
     this._ready = false;
+  }
+}
+
+function streamIdToSubsystem(streamId: string): SubsystemStream {
+  switch (streamId) {
+    case "ledger":
+      return "ledger";
+    case "registrum":
+      return "registrar";
+    case "treasury":
+      return "treasury";
+    case "governance":
+      return "governance";
+    case "vault":
+    default:
+      return "vault";
   }
 }
 
