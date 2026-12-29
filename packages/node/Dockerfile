@@ -72,7 +72,7 @@ COPY packages/node/package.json packages/node/
 # Install production dependencies only
 RUN pnpm install --frozen-lockfile --prod
 
-RUN mkdir -p /app/data
+RUN mkdir -p /app/data && chown -R node:node /app/data
 
 # Copy built output from builder stage
 COPY --from=builder /build/packages/types/dist packages/types/dist
@@ -93,6 +93,8 @@ ENV PORT=3000
 # This image's log. Cognate uses the same variable on its own volume.
 # One process writes the file. A second writer fails closed.
 ENV ATTESTIA_EVENTS_FILE=/app/data/events.jsonl
+
+USER node
 
 EXPOSE 3000
 

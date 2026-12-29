@@ -33,6 +33,26 @@ jobs:
         working-directory: site
         run: npm ci
 
+      - name: Audit site dependencies
+        working-directory: site
+        # Fail the build on any high/critical advisory in site dependencies.
+        # Tolerate registry/network outages so a flaky endpoint can't block deploys.
+        run: |
+          set +e
+          audit_out="$(npm audit --audit-level=high 2>&1)"
+          status=$?
+          echo "$audit_out"
+          if [ "$status" -eq 0 ]; then
+            echo "No high or critical site dependency vulnerabilities found."
+            exit 0
+          fi
+          if echo "$audit_out" | grep -qiE 'vulnerabilit'; then
+            echo "::error::High or critical site dependency vulnerabilities detected."
+            exit 1
+          fi
+          echo "::warning::npm audit could not reach the advisory registry; treating as non-blocking."
+          exit 0
+
       - name: Build site
         working-directory: site
         run: npm run build

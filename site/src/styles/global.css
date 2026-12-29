@@ -1,3 +1,64 @@
 @import "tailwindcss";
 @import "@mcptoolshop/site-theme/styles/theme.css";
 @source "../../node_modules/@mcptoolshop/site-theme";
+
+/* Mobile reflow guards (WCAG 2.2 SC 1.4.10): prevent CSS grid blowout & table clipping */
+.grid > * {
+  min-width: 0;
+}
+
+header {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+main pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+div:has(> table) {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+main :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
+main p,
+main h1,
+main h2,
+main h3 {
+  overflow-wrap: break-word;
+}
+
+/* Visible keyboard focus ring for scrollable code blocks and table regions */
+:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+pre[tabindex]:focus-visible,
+div:has(> table)[tabindex]:focus-visible {
+  outline: 2px solid var(--color-accent, #34d399);
+  outline-offset: 2px;
+}
+
+/* Preserve visible focus outlines and interactive boundaries in Windows High Contrast / forced-colors mode */
+@media (forced-colors: active) {
+  a:focus-visible,
+  button:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible,
+  pre:focus-visible,
+  div:has(> table):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  pre,
+  div:has(> table) {
+    border: 1px solid CanvasText;
+  }
+}

@@ -1,18 +1,17 @@
 name: Publish to GHCR
 
-# release.yml calls this workflow after the npm publish succeeds, on the
-# v* tag push. A release created there with GITHUB_TOKEN raises no
-# `release: published` event, so that trigger alone never built an image for
-# v2.0.4, v2.0.5 or v2.1.0. On a v* tag, metadata-action makes X.Y.Z, X.Y,
-# sha-* and (flavor latest=auto, for a semver tag) latest.
+# release.yml calls this workflow via workflow_call after the npm publish and
+# GitHub Release succeed on a v* tag push. We intentionally omit a separate
+# `release: types: [published]` trigger so sealing or editing a draft release
+# cannot trigger an ungated duplicate build that overwrites GHCR tags. On a v*
+# tag, metadata-action makes X.Y.Z, X.Y, sha-* and (flavor latest=auto, for a
+# semver tag) latest.
 #
-# Only a v* tag ref pushes. Any other ref (a dispatch on main or a branch)
-# builds the image and pushes nothing, so no path puts an unreleased build on
-# GHCR or moves latest.
+# Only a v* tag ref pushes and attests. Any other ref (a dispatch on main or a
+# branch) builds the image and pushes nothing, so no path puts an unreleased
+# build on GHCR or moves latest.
 on:
   workflow_call:
-  release:
-    types: [published]
   workflow_dispatch:
 
 # Not github.workflow: in a called workflow that is the caller's name, so the
@@ -33,6 +32,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
 
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -58,6 +59,7 @@ jobs:
             type=sha
 
       - name: Build and push
+        id: build
         uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
         with:
           context: .
@@ -65,3 +67,11 @@ jobs:
           push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
