@@ -193,9 +193,9 @@ This package is part of the Attestia monorepo with 13 sister packages:
 
 | Document | Description |
 |---|---|
-| [Architecture](../../docs/architecture.md) | System architecture overview |
-| [Event Catalog](../../docs/events.md) | Full event type reference |
-| [API Reference](../../docs/api.md) | Full API documentation |
+| [Architecture](../../ARCHITECTURE.md) | System architecture overview |
+| [Event Model (RFC-001)](../../specs/RFC-001-DETERMINISTIC-EVENT-MODEL.md) | Deterministic event model and hash chain specification |
+| [Integration Guide](../../INTEGRATION_GUIDE.md) | API integration guide and examples |
 
 ## License
 

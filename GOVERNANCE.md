@@ -36,7 +36,7 @@ All pull requests targeting `main` must satisfy:
 
 - Attestia is licensed under the [MIT License](LICENSE).
 - Every tracked `.ts`/`.mjs` source file begins with `Copyright (c) 2026 MCP Tool Shop` and `SPDX-License-Identifier: MIT`, verified in CI.
-- Contributors certify their right to submit changes under the **Developer Certificate of Origin (DCO 1.1)** via `git commit -s` (`Signed-off-by: Name <email>`).
+- Contributors certify their right to submit changes under the **Developer Certificate of Origin (DCO 1.1)** via `git commit -s` (`Signed-off-by: Name <email>`) (contribution convention; not enforced as a blocking CI check).
 
 ## Reproducible Builds & Container Digest Pinning (`build_reproducible`)
 
