@@ -69,7 +69,7 @@ interface EventMetadata {
   readonly actor: string;
   readonly causationId?: string;
   readonly correlationId: string;
-  readonly source: "vault" | "treasury" | "registrum" | "observer" | "external";
+  readonly source: "vault" | "treasury" | "registrum" | "observer" | "cognate" | "external";
 }
 ```
 
@@ -78,7 +78,7 @@ interface EventMetadata {
 - `actor`: Identifier of the entity that caused this event.
 - `causationId`: OPTIONAL. Identifier of the event that directly caused this event.
 - `correlationId`: Identifier for grouping related events across subsystems.
-- `source`: `vault`, `treasury`, `registrum`, or `observer` when an Attestia subsystem emitted the event. `external` when a producer outside those domains emitted it. Cognate's AI-governance events use `external`. Attestia's own emitters do not.
+- `source`: `vault`, `treasury`, `registrum`, or `observer` when an Attestia subsystem emitted the event; `cognate` when Cognate's AI-governance domain emitted it; `external` when a producer outside those domains emitted it.
 
 ### 3.3 Stored Event
 
@@ -167,22 +167,22 @@ interface HashedStoredEvent extends StoredEvent {
 
 ### 4.3 Chain Verification
 
-To verify a hash chain:
+To verify a hash chain (`verifyHashChain`):
 
 1. Read all events in global position order.
-2. Set `previousHash = "genesis"`.
-3. For each event with hash fields:
-   a. Verify that `event.previousHash === previousHash`.
-   b. Recompute the hash using the algorithm in Section 4.1.
+2. Verify `globalPosition` contiguity across every event (each subsequent event's `globalPosition` MUST equal the previous event's `globalPosition + 1`, covering both unhashed legacy and hashed events).
+3. Skip leading unhashed (pre-chain) events before the first hashed event. Once the chain starts, any subsequent event missing `hash` or `previousHash` is an integrity error.
+4. For the **first hashed event**, verify that `event.previousHash === "genesis"` (leading unhashed events MUST NOT relax the genesis anchor — this prevents head-truncation attacks).
+5. For each hashed event:
+   a. Verify that `event.previousHash === previousHash` (matching `"genesis"` for the first hashed event, or the predecessor's stored `hash` thereafter).
+   b. Recompute the hash using the algorithm in Section 4.1 (`computeEventHash(event, event.previousHash)`).
    c. Verify that `event.hash === recomputed hash`.
    d. Set `previousHash = event.hash`.
-4. If any verification step fails, report the position and nature of the break.
-
-Events without hash fields (legacy events from pre-chain stores) SHOULD be skipped. Chain verification MUST start from the first hashed event.
+6. If any verification step fails, report the position and nature of the break.
 
 ### 4.4 Backward Compatibility
 
-A conforming implementation MUST handle event stores that contain a mix of unhashed (legacy) and hashed events. Legacy events are loaded normally. Hash chain verification begins at the first event that contains `hash` and `previousHash` fields.
+A conforming implementation MUST handle event stores that contain a mix of unhashed (legacy) and hashed events. Legacy events before the first hashed event are loaded normally and checked for `globalPosition` contiguity. Hash chain verification begins at the first event that contains `hash` and `previousHash` fields, which MUST anchor at `previousHash: "genesis"`.
 
 ---
 

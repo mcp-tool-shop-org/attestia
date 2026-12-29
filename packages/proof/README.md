@@ -13,14 +13,15 @@
 
 ## At a Glance
 
-- **Binary Merkle tree** built from pre-hashed SHA-256 leaves
-- Generate **inclusion proofs** for any leaf in O(log n) time
+- **Binary Merkle tree** built from pre-hashed SHA-256 leaves with RFC 6962 domain separation (`0x00` leaf tag, `0x01` internal-node tag) and odd-node promotion (prevents CVE-2012-2459)
+- Generate **inclusion proofs** for any leaf
 - **Static proof verification** without access to the original tree
-- Self-contained **attestation proof packages** verifiable without the full event store
+- Canonical hashing helpers: `hashAttestation()` for attestations and `hashStoredEventLeaf()` for hash-chained event store envelopes
+- Self-contained **attestation proof packages** verifiable offline across 5 checks (including leaf-to-attestation binding)
 - Tamper-evident `packageHash` covers all fields using RFC 8785 canonical JSON
 - Immutable tree: build once, query many times
 - Deterministic: same leaves always produce the same root
-- 53 tests
+- 99 tests
 
 ## Installation
 
@@ -86,36 +87,46 @@ console.log(pkg.packageHash);    // tamper-evident hash of the entire package
 ### Verify an Attestation Proof Package
 
 ```typescript
-import { verifyAttestationProof } from "@attestia/proof";
+import { verifyAttestationProof, verifyAttestationProofDetailed } from "@attestia/proof";
 
 // Third parties verify with ONLY the package -- no event store needed
 const isValid = verifyAttestationProof(pkg);
-// Checks: attestation hash, Merkle inclusion, root consistency, package hash
+// Detailed per-check breakdown across all 5 checks:
+// attestation-hash-recompute, leaf-binding, merkle-inclusion, root-consistency, package-hash-recompute
+const detailed = verifyAttestationProofDetailed(pkg);
 ```
 
 ## API
 
 | Export | Description |
 |---|---|
-| `MerkleTree` | Immutable binary Merkle tree with `build()`, `getRoot()`, `getProof()`, `verifyProof()` |
-| `packageAttestationProof()` | Wrap an attestation + Merkle proof into a portable proof package |
-| `verifyAttestationProof()` | Verify a self-contained proof package (4-step check) |
+| `MerkleTree` | Immutable RFC 6962 binary Merkle tree with `build()`, `getRoot()`, `getLeafCount()`, `getProof()`, `verifyProof()` |
+| `hashAttestation()` | Canonical SHA-256 hash of an attestation (RFC 8785 JCS) |
+| `hashStoredEventLeaf()` | Canonical SHA-256 Merkle leaf binding a hash-chained `HashedStoredEvent` envelope |
+| `packageAttestationProof()` | Wrap an attestation + Merkle proof into a portable proof package (or `null` on soft precondition failure) |
+| `packageAttestationProofResult()` | Structured result variant returning `{ ok: true, package }` or `{ ok: false, reason, detail }` |
+| `verifyAttestationProof()` | Verify a self-contained proof package (5-step check, boolean result) |
+| `verifyAttestationProofDetailed()` | Verify a proof package with per-check results across all 5 checks |
 
 ### Types
 
 | Type | Description |
 |---|---|
-| `MerkleProof` | Inclusion proof: `leafHash`, `leafIndex`, `siblings`, `root` |
+| `SiblingDirection` | `"left" \| "right"` sibling position in a Merkle proof path |
+| `MerkleProof` | Inclusion proof: `leafHash` (untagged), `leafIndex`, `siblings`, `root` |
 | `MerkleProofStep` | Single sibling step: `hash` + `direction` (`"left"` or `"right"`) |
 | `MerkleNode` | Internal tree node: `hash`, optional `left`/`right` children |
-| `AttestationProofPackage` | Self-contained proof: attestation, hashes, inclusion proof, `packageHash` |
+| `AttestationProofPackage` | Self-contained proof: `version: 1`, `attestation`, `attestationHash`, `merkleRoot`, `inclusionProof`, `packagedAt`, `packageHash` |
+| `StoredEventLeafInput` | Structural input shape for `hashStoredEventLeaf()` (matches `HashedStoredEvent`) |
+| `AttestationCheck`, `AttestationVerificationResult` | Per-check and aggregate results from `verifyAttestationProofDetailed()` |
+| `PackageFailureReason`, `PackageAttestationResult` | Structured outcome types for `packageAttestationProofResult()` |
 
 ## How It Works
 
-1. **Build**: Pre-hashed SHA-256 leaves are paired bottom-up. Each internal node is `SHA-256(left || right)`. Odd leaves are duplicated.
-2. **Prove**: Walk from a leaf to the root, collecting sibling hashes at each level with their direction (left/right).
-3. **Verify**: Reconstruct the root from the leaf hash and siblings. If it matches the expected root, the leaf is proven to be in the tree.
-4. **Package**: An attestation proof package bundles the attestation data, its hash, the Merkle root, the inclusion proof, and a `packageHash` computed over all fields using canonical JSON.
+1. **Build**: Caller-supplied 32-byte (64-char lowercase hex) SHA-256 leaves are domain-separated per RFC 6962: each leaf digest is `SHA-256(0x00 || leafBytes)` and each internal node is `SHA-256(0x01 || leftBytes || rightBytes)`. Unpaired odd nodes at any level are **promoted** unchanged to the next level (never hashed with themselves, defeating CVE-2012-2459). A single-leaf tree has root `SHA-256(0x00 || leafBytes)`; an empty tree has a `null` root.
+2. **Prove**: Walk bottom-up from a leaf to the root, collecting sibling hashes and directions (`"left"` / `"right"`), emitting no sibling step at levels where the node is promoted. `proof.leafHash` keeps the untagged leaf hash.
+3. **Verify**: Compute `SHA-256(0x00 || hexToBytes(proof.leafHash))`, fold each sibling using `SHA-256(0x01 || leftBytes || rightBytes)`, and confirm the final digest equals `proof.root`.
+4. **Package**: An attestation proof package bundles `version: 1`, `attestation`, `attestationHash`, `merkleRoot`, `inclusionProof`, `packagedAt`, and `packageHash` computed via RFC 8785 JCS + SHA-256, verified across 5 checks including leaf-to-attestation binding (`attestationHash === inclusionProof.leafHash`).
 
 ## Ecosystem
 
@@ -127,8 +138,9 @@ This package is part of the Attestia monorepo with 13 sister packages:
 
 | Document | Description |
 |---|---|
-| [Architecture](../../docs/architecture.md) | System architecture overview |
-| [API Reference](../../docs/api.md) | Full API documentation |
+| [Architecture](../../ARCHITECTURE.md) | System architecture overview |
+| [External Verification Spec (RFC-009)](../../specs/RFC-009-EXTERNAL-VERIFICATION.md) | Normative Merkle tree and proof package specification |
+| [Integration Guide](../../INTEGRATION_GUIDE.md) | API integration guide and examples |
 
 ## License
 

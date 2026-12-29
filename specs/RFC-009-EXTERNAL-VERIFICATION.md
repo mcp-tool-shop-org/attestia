@@ -21,41 +21,49 @@ The state bundle is the portable verification artifact. It contains all informat
 
 ```typescript
 interface ExportableStateBundle {
-  ledgerSnapshot: LedgerSnapshot;
-  registrumSnapshot: RegistrumSnapshot;
-  eventHashes: string[];
-  globalStateHash: string;
-  chainHashes: Record<string, string>;
-  exportedAt: string;
-  bundleHash: string;
+  readonly version: 1;
+  readonly ledgerSnapshot: LedgerSnapshot;
+  readonly registrumSnapshot: RegistrarSnapshotV1;
+  readonly globalStateHash: GlobalStateHash;
+  readonly eventHashes: readonly string[];
+  readonly chainHashes?: Record<string, string>;
+  readonly exportedAt: string;
+  readonly bundleHash: string;
 }
 ```
 
+Where `GlobalStateHash` is `{ hash: string; computedAt: string; subsystems: { ledger: string; registrum: string; chains?: Record<string, string> } }`. `chainHashes` is optional and omitted when empty or absent.
+
 ### 3.2 Bundle Hash Computation
 
-The `bundleHash` is computed as:
+The `bundleHash` is computed over the global hash digest, the ordered `eventHashes`, and (when present and non-empty) `chainHashes`. `exportedAt` is wall-clock metadata and MUST NOT be included in `bundleHash`:
 
 ```
+// When chainHashes is absent or empty:
 bundleHash = SHA-256(canonicalize({
-  globalStateHash,
+  globalHash: globalStateHash.hash,
+  eventHashes
+}))
+
+// When chainHashes is present and non-empty:
+bundleHash = SHA-256(canonicalize({
+  globalHash: globalStateHash.hash,
   eventHashes,
-  chainHashes,
-  exportedAt
+  chainHashes
 }))
 ```
 
-Where `canonicalize` uses RFC 8785 (JSON Canonicalization Scheme).
+Where `canonicalize` uses RFC 8785 (JSON Canonicalization Scheme) and `SHA-256` outputs a 64-character lowercase hex digest.
 
 ### 3.3 Integrity Verification
 
-`verifyBundleIntegrity(bundle)` checks:
+`verifyBundleIntegrity(bundle)` returns a `BundleVerificationResult` (`{ verdict, bundleHashValid, globalHashValid, discrepancies, verifiedAt }`) and checks:
 
-1. Recompute `bundleHash` from components — must match declared hash
-2. Recompute `globalStateHash` from snapshots — must match declared hash
-3. Verify all `chainHashes` are present and non-empty
-4. Verify `eventHashes` array is consistent with event count
+1. Recompute `bundleHash` from `bundle.globalStateHash.hash`, `bundle.eventHashes`, and optional `bundle.chainHashes` — must match `bundle.bundleHash`.
+2. Recompute `globalStateHash` from `bundle.ledgerSnapshot`, `bundle.registrumSnapshot`, and optional `bundle.chainHashes` — must match `bundle.globalStateHash.hash`.
+3. Verify subsystem hashes (`bundle.globalStateHash.subsystems.ledger` and `bundle.globalStateHash.subsystems.registrum`) match the recomputed subsystem hashes.
 
-Any discrepancy causes verification to fail.
+Any discrepancy causes verification to return `verdict: "FAIL"`. (`chainHashes` is optional in `verifyBundleIntegrity`; requiring chain hashes is enforced by `runVerification()` in strict mode.)
 
 ## 4. Verifier Node Protocol
 
@@ -73,136 +81,172 @@ A verifier node performs these steps:
 
 ```typescript
 interface VerifierReport {
-  verifierId: string;
-  verdict: "PASS" | "FAIL";
-  bundleHash: string;
-  subsystemChecks: SubsystemCheck[];
-  discrepancies: string[];
-  verifiedAt: string;
+  readonly reportId: string;
+  readonly verifierId: string;
+  readonly verdict: "PASS" | "FAIL";
+  readonly subsystemChecks: readonly SubsystemCheck[];
+  readonly discrepancies: readonly string[];
+  readonly bundleHash: string;
+  readonly verifiedAt: string;
 }
 
 interface SubsystemCheck {
-  subsystem: string;
-  expectedHash: string;
-  actualHash: string;
-  passed: boolean;
+  readonly subsystem: string;
+  readonly expected: string;
+  readonly actual: string;
+  readonly matches: boolean;
 }
 ```
 
 ### 4.3 Strict Mode
 
 In strict mode (`strictMode: true`), verification fails if:
-- Any chain hash is missing
-- Any subsystem check produces a discrepancy
-- The bundle is incomplete
+- `bundle.globalStateHash.subsystems.chains` is missing or empty
+- Any bundle integrity, replay, subsystem, or global hash check produces a discrepancy
 
-In non-strict mode, missing optional data produces warnings but not failures.
+In non-strict mode, chain hashes are optional; when present, each `chain:<chainId>` entry is recorded in `subsystemChecks`.
 
 ## 5. Multi-Verifier Consensus
 
 ### 5.1 Consensus Algorithm
 
-Given a set of verifier reports:
+Given a set of verifier reports and a `minimumVerifiers` threshold (`aggregateVerifierReports(reports, minimumVerifiers = 1)`):
 
-1. **Minimum threshold** — Consensus requires at least `minimumVerifiers` reports
-2. **Majority rule** — If >50% of reports have verdict PASS, consensus is PASS
-3. **Dissenter tracking** — Reports that disagree with consensus are recorded
+1. **Sybil resistance (distinct verifiers)** — Reports are collapsed to one vote per distinct `verifierId`. If the same `verifierId` submits conflicting verdicts or reports referencing different `bundleHash` values, that verifier's vote resolves to `FAIL` (reject-on-conflict).
+2. **Minimum threshold (quorum)** — `quorumReached` is `true` iff the number of distinct verifiers is `>= minimumVerifiers`. The public HTTP endpoint `GET /public/v1/verify/consensus` enforces a fail-closed floor of `minimumVerifiers >= 2`.
+3. **Bundle agreement** — `bundleAgreement` is `true` iff all counted distinct verifiers attested to the same `bundleHash`. Disagreement forces consensus to `FAIL`.
+4. **Majority rule** — Consensus is `PASS` iff `quorumReached && bundleAgreement && passCount > totalVerifiers / 2` (an exact 50/50 tie is `FAIL`).
+5. **Weak-quorum flagging** — If a `PASS` is reached with `minimumVerifiers <= 1`, `singleVerifierPass` is `true` so fail-closed callers can refuse a lone-verifier approval.
+6. **Dissenter tracking** — Distinct `verifierId` values whose vote disagrees with the consensus verdict are listed in `dissenters`.
 
 ### 5.2 ConsensusResult
 
 ```typescript
 interface ConsensusResult {
-  verdict: "PASS" | "FAIL" | "INSUFFICIENT";
-  totalVerifiers: number;
-  passCount: number;
-  failCount: number;
-  agreementPercentage: number;
-  dissenters: string[];
-  consensusReachedAt: string;
+  readonly verdict: "PASS" | "FAIL";
+  readonly totalVerifiers: number;
+  readonly passCount: number;
+  readonly failCount: number;
+  readonly agreementRatio: number;      // 0..1
+  readonly quorumReached: boolean;
+  readonly singleVerifierPass: boolean;
+  readonly bundleAgreement: boolean;
+  readonly dissenters: readonly string[];
+  readonly reason: string;
+  readonly consensusAt: string;
 }
 ```
 
-### 5.3 Insufficient Verifiers
+### 5.3 Quorum Not Reached
 
-If fewer than `minimumVerifiers` reports exist, the verdict is `INSUFFICIENT` and no consensus is declared.
+If fewer than `minimumVerifiers` distinct verifiers have reported (or zero reports exist), `quorumReached` is `false`, `verdict` is `"FAIL"`, and `reason` states the deficit.
 
 ## 6. Merkle Inclusion Proofs
 
 ### 6.1 Merkle Tree Construction
 
-All event hashes are arranged in a binary Merkle tree:
+Leaves are caller-provided 64-character lowercase SHA-256 hex digests (32 raw bytes each). Tree construction follows RFC 6962 domain separation and odd-node promotion:
 
-- Leaves are pre-hashed (SHA-256 hex strings)
-- Internal nodes: `SHA-256(leftChild + rightChild)`
-- Odd leaf count: last leaf is duplicated
-- Empty tree: null root
+- **Leaf digest (domain-separated):** `leaf = SHA-256(0x00 || leafBytes)` (33-byte input)
+- **Internal node digest (domain-separated):** `parent = SHA-256(0x01 || leftBytes || rightBytes)` (65-byte input, 32 raw bytes per child)
+- **Odd node count at any level:** the last unpaired node is **promoted** unchanged to the next level (never hashed with itself, preventing CVE-2012-2459 odd-leaf duplication collisions)
+- **Single leaf:** root is `SHA-256(0x00 || leafBytes)` (tagged, never the raw leaf)
+- **Empty tree:** `null` root
+
+For attestation trees, each leaf is `hashAttestation(attestation) = SHA-256(canonicalize(attestation))`. For hash-chained stored event logs, each leaf is `hashStoredEventLeaf(stored) = SHA-256(canonicalize({ event: { type, metadata, payload }, streamId, version, globalPosition, appendedAt, hash, previousHash }))`.
 
 ### 6.2 Inclusion Proof
 
-A Merkle inclusion proof demonstrates that a specific event hash is part of the tree:
+A Merkle inclusion proof demonstrates that a specific untagged leaf hash is part of the tree:
 
 ```typescript
+interface MerkleProofStep {
+  readonly hash: string;
+  readonly direction: "left" | "right";
+}
+
 interface MerkleProof {
-  leafHash: string;
-  siblings: Array<{ hash: string; direction: "left" | "right" }>;
-  root: string;
+  readonly leafHash: string;
+  readonly leafIndex: number;
+  readonly siblings: readonly MerkleProofStep[];
+  readonly root: string;
 }
 ```
 
-Verification: starting from `leafHash`, iteratively hash with each sibling (respecting direction) until reaching the root.
+Verification (`MerkleTree.verifyProof(proof)`):
+1. Validate that `leafHash`, `root`, and every `siblings[i].hash` are 64-character lowercase hex SHA-256 digests.
+2. Compute `currentHash = SHA-256(0x00 || hexToBytes(proof.leafHash))`.
+3. For each `{ hash, direction }` in `proof.siblings`:
+   - If `direction === "left"`: `currentHash = SHA-256(0x01 || hexToBytes(hash) || hexToBytes(currentHash))`
+   - If `direction === "right"`: `currentHash = SHA-256(0x01 || hexToBytes(currentHash) || hexToBytes(hash))`
+4. The proof is valid iff `currentHash === proof.root`. (Levels where a node was promoted emit no sibling step.)
 
 ### 6.3 Attestation Proof Package
 
-A self-contained proof that a specific attestation was included in the event set:
+A self-contained proof that a specific attestation was included in the Merkle tree:
 
 ```typescript
 interface AttestationProofPackage {
-  attestation: object;
-  merkleRoot: string;
-  inclusionProof: MerkleProof;
-  timestamp: string;
-  packageHash: string;
+  readonly version: 1;
+  readonly attestation: unknown;
+  readonly attestationHash: string;
+  readonly merkleRoot: string;
+  readonly inclusionProof: MerkleProof;
+  readonly packagedAt: string;
+  readonly packageHash: string;
 }
 ```
 
-The `packageHash` = SHA-256(canonicalize(package without packageHash)). A third party can verify this package with NO access to the full event store.
+Where:
+- `attestationHash = SHA-256(canonicalize(attestation))`
+- `packageHash = SHA-256(canonicalize({ version: 1, attestation, attestationHash, merkleRoot, inclusionProof, packagedAt }))`
+
+A third party verifies this package offline (`verifyAttestationProof` / `verifyAttestationProofDetailed`) across 5 checks:
+1. `attestation-hash-recompute`: `SHA-256(canonicalize(attestation)) === attestationHash`
+2. `leaf-binding`: `attestationHash === inclusionProof.leafHash`
+3. `merkle-inclusion`: `MerkleTree.verifyProof(inclusionProof) === true`
+4. `root-consistency`: `merkleRoot === inclusionProof.root`
+5. `package-hash-recompute`: recomputed `packageHash === pkg.packageHash`
 
 ## 7. Event Types
 
-Three new domain events support external verification:
+Three domain events in `@attestia/event-store` (`ATTESTIA_EVENTS`) support external verification:
 
 | Event Type | Payload | Trigger |
 |------------|---------|---------|
-| `verification.external.requested` | `{ bundleHash, requestedBy, requestedAt }` | State bundle downloaded |
-| `verification.external.completed` | `{ verifierId, verdict, bundleHash, completedAt }` | Verifier report submitted |
-| `verification.consensus.reached` | `{ verdict, verifierCount, agreementPct, reachedAt }` | Consensus threshold met |
+| `verification.external.requested` | `{ bundleHash, requestedBy, requestedAt }` | State bundle requested |
+| `verification.external.completed` | `{ reportId, verifierId, bundleHash, verdict, discrepancyCount, completedAt }` | Verifier report completed |
+| `verification.consensus.reached` | `{ bundleHash, verdict, totalVerifiers, agreementRatio, consensusAt }` | Multi-verifier consensus computed |
 
 ## 8. Public API
 
-All public endpoints require no authentication and are rate-limited per IP.
+All public endpoints require no authentication and are rate-limited per IP (on `/public/v1/verify/*`).
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/public/v1/verify/state-bundle` | Download current state bundle |
-| GET | `/public/v1/verify/health` | System hash + timestamp |
-| POST | `/public/v1/verify/submit-report` | Submit verifier report |
-| GET | `/public/v1/verify/consensus` | Current consensus status |
+| GET | `/public/v1/verify/state-bundle` | Download current `ExportableStateBundle` |
+| GET | `/public/v1/verify/health` | Health status + timestamp (`{ data: { status: "ok", timestamp } }`) |
+| POST | `/public/v1/verify/submit-report` | Submit a `VerifierReport` |
+| GET | `/public/v1/verify/consensus` | Current consensus status (public floor `minimumVerifiers >= 2`) |
 | GET | `/public/v1/verify/reports` | List submitted reports (paginated) |
-| GET | `/public/v1/proofs/verify` | Verify a proof package |
-| GET | `/public/v1/openapi.json` | OpenAPI 3.1 schema |
+| POST | `/public/v1/proofs/verify` | Verify an `AttestationProofPackage` |
+| GET | `/public/v1/compliance/summary` | Public compliance summaries across frameworks |
+| GET | `/public/v1/openapi.json` | OpenAPI 3.1 schema for public verification endpoints |
 
 ### 8.1 Rate Limiting
 
-Public endpoints use IP-based token bucket rate limiting:
-- 10 requests per minute per IP (stricter than internal API)
-- `429 Too Many Requests` with `Retry-After` header on exhaustion
+Public verification endpoints (`/public/v1/verify/*`) use IP-based token bucket rate limiting (`PUBLIC_RATE_LIMIT_DEFAULT`):
+- 10 requests per minute, burst of 5 per IP (`trustProxy: false` by default — uses socket remote address rather than spoofable `X-Forwarded-For`)
+- `X-RateLimit-Remaining` header on responses; `429 Too Many Requests` with `Retry-After` header on exhaustion
 
 ### 8.2 CORS
 
-Public endpoints include CORS headers for browser-based verifier applications:
-- `Access-Control-Allow-Origin: *`
+Public verification endpoints (`/public/v1/verify/*`) are **fail-closed for cross-origin access by default**:
+- `corsOrigins` defaults to `[]` (all cross-origin requests denied; `Access-Control-Allow-Origin` is empty)
+- Operators enabling browser-based verifiers MUST configure an explicit origin allowlist via `corsOrigins` (`["*"]` is supported only by explicit opt-in and is not recommended for production)
 - `Access-Control-Allow-Methods: GET, POST, OPTIONS`
 - `Access-Control-Allow-Headers: Content-Type`
+- `Access-Control-Max-Age: 3600`
 
 ## 9. Security Considerations
 
@@ -252,5 +296,5 @@ Old verifier reports cannot be replayed because:
 - RFC-004: Global State Hash
 - RFC-005: Witness Protocol
 - RFC-007: Multi-Signature Witness Protocol
-- [RFC 8785: JSON Canonicalization Scheme](https://tools.ietf.org/html/rfc8785)
-- [Merkle Trees in Bitcoin](https://en.bitcoin.it/wiki/Protocol_documentation#Merkle_Trees)
+- [RFC 8785: JSON Canonicalization Scheme](https://www.rfc-editor.org/rfc/rfc8785)
+- [RFC 6962: Certificate Transparency (Merkle Hash Tree domain separation and odd-node promotion)](https://www.rfc-editor.org/rfc/rfc6962)
