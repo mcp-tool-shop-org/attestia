@@ -15,10 +15,13 @@ import type { AppEnv } from "../../src/types/api-contract.js";
 import type { ApiKeyRecord, AuthContext } from "../../src/types/auth.js";
 import {
   authMiddleware,
+  deriveApiKeyIdentity,
   requirePermission,
+  resolveApiKeyIdentity,
   signJwt,
   verifyJwt,
 } from "../../src/middleware/auth.js";
+import { createApp } from "../../src/app.js";
 
 const JWT_SECRET = "test-secret-key-for-unit-tests";
 
@@ -314,5 +317,100 @@ describe("JWT roleValidator", () => {
       headers: { Authorization: `Bearer ${token}` },
     });
     expect(res.status).toBe(200);
+  });
+});
+
+// =============================================================================
+// A15: Non-secret API key identities (zero plaintext key leakage)
+// =============================================================================
+
+describe("API key identity redaction (A15)", () => {
+  it("never exposes raw API key in auth.identity when id is omitted or matches key", async () => {
+    const rawSecret = "sk_live_super_secret_admin_token_999";
+    const app = makeApp([
+      { key: rawSecret, role: "admin", tenantId: "t1" },
+      { id: "key-ops-public", key: "sk_live_ops_secret_111", role: "operator", tenantId: "t1" },
+      { id: "same-as-secret", key: "same-as-secret", role: "viewer", tenantId: "t1" },
+    ]);
+
+    // Omitted id → deterministic SHA-256 prefix
+    const res1 = await app.request("/test", { headers: { "X-Api-Key": rawSecret } });
+    expect(res1.status).toBe(200);
+    const body1 = (await res1.json()) as { auth: AuthContext };
+    expect(body1.auth.identity).toBe(deriveApiKeyIdentity(rawSecret));
+    expect(body1.auth.identity).toMatch(/^apikey:[0-9a-f]{16}$/);
+    expect(body1.auth.identity).not.toContain(rawSecret);
+
+    // Explicit distinct id → uses configured public id
+    const res2 = await app.request("/test", { headers: { "X-Api-Key": "sk_live_ops_secret_111" } });
+    expect(res2.status).toBe(200);
+    const body2 = (await res2.json()) as { auth: AuthContext };
+    expect(body2.auth.identity).toBe("key-ops-public");
+    expect(body2.auth.identity).not.toContain("sk_live_ops_secret_111");
+
+    // Misconfigured id === key → falls back to hashed fingerprint
+    expect(
+      resolveApiKeyIdentity({ id: "same-as-secret", key: "same-as-secret", role: "viewer", tenantId: "t1" }),
+    ).toBe(deriveApiKeyIdentity("same-as-secret"));
+  });
+
+  it("viewer reading audit-logs and funding-gates never sees admin/operator raw API keys", async () => {
+    const adminSecret = "sk_live_admin_do_not_leak_abc123";
+    const viewerSecret = "sk_live_viewer_readonly_xyz789";
+
+    const apiKeys = new Map<string, ApiKeyRecord>([
+      [adminSecret, { key: adminSecret, role: "admin", tenantId: "tenant-leak" }],
+      [viewerSecret, { key: viewerSecret, role: "viewer", tenantId: "tenant-leak" }],
+    ]);
+
+    const { app } = createApp({
+      serviceConfig: {
+        ownerId: "tenant-leak",
+        defaultCurrency: "USDC",
+        defaultDecimals: 6,
+      },
+      auth: { apiKeys },
+    });
+
+    // Admin declares an intent and submits a funding request
+    const intentRes = await app.request("/api/v1/intents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Api-Key": adminSecret },
+      body: JSON.stringify({
+        id: "leak-intent-1",
+        kind: "transfer",
+        description: "Sensitive transfer",
+        params: {},
+      }),
+    });
+    expect(intentRes.status).toBe(201);
+
+    const fundRes = await app.request("/api/v1/treasury/funding-gates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Api-Key": adminSecret },
+      body: JSON.stringify({
+        id: "leak-fund-1",
+        description: "Treasury allocation",
+        amount: { amount: "100", currency: "USDC", decimals: 6 },
+      }),
+    });
+    expect(fundRes.status).toBe(201);
+
+    // Viewer queries audit logs and funding gates in the same tenant
+    const auditRes = await app.request("/api/v1/audit-logs", {
+      headers: { "X-Api-Key": viewerSecret },
+    });
+    expect(auditRes.status).toBe(200);
+    const auditRaw = await auditRes.text();
+    expect(auditRaw).not.toContain(adminSecret);
+    expect(auditRaw).toContain(deriveApiKeyIdentity(adminSecret));
+
+    const fundingListRes = await app.request("/api/v1/treasury/funding-gates", {
+      headers: { "X-Api-Key": viewerSecret },
+    });
+    expect(fundingListRes.status).toBe(200);
+    const fundingRaw = await fundingListRes.text();
+    expect(fundingRaw).not.toContain(adminSecret);
+    expect(fundingRaw).toContain(deriveApiKeyIdentity(adminSecret));
   });
 });

@@ -3,6 +3,7 @@
 /**
  * Verification routes.
  *
+ * GET  /api/v1/verify/hash   — Current global state hash
  * POST /api/v1/verify/replay — Full replay-based verification
  * POST /api/v1/verify/hash   — Quick hash comparison
  */
@@ -35,6 +36,14 @@ export function createVerifyRoutes(): Hono<AppEnv> {
     });
 
     return c.json({ data: result });
+  });
+
+  // GET /api/v1/verify/hash
+  routes.get("/hash", requirePermission("read"), (c) => {
+    const service = c.get("service");
+    const { globalStateHash } = service.getStateSnapshot();
+
+    return c.json({ data: globalStateHash });
   });
 
   // POST /api/v1/verify/hash

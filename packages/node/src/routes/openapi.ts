@@ -290,6 +290,15 @@ const OPENAPI_SCHEMA = {
       },
     },
     "/verify/hash": {
+      get: {
+        operationId: "getStateHash",
+        summary: "Current global state hash",
+        tags: ["Verification"],
+        responses: {
+          "200": dataResponse("Current global state hash", { type: "object" }),
+          "401": UNAUTHORIZED_401,
+        },
+      },
       post: {
         operationId: "verifyHash",
         summary: "Quick hash comparison",

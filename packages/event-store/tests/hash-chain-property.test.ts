@@ -54,7 +54,7 @@ describe("hash chain property tests", () => {
           expect(result.errors).toHaveLength(0);
         },
       ),
-      { numRuns: 50 },
+      { seed: 20260401, numRuns: 50 },
     );
   });
 
@@ -80,7 +80,7 @@ describe("hash chain property tests", () => {
           expect(result.errors.length).toBeGreaterThan(0);
         },
       ),
-      { numRuns: 30 },
+      { seed: 20260402, numRuns: 30 },
     );
   });
 
@@ -105,7 +105,7 @@ describe("hash chain property tests", () => {
           expect(result.errors.length).toBeGreaterThan(0);
         },
       ),
-      { numRuns: 30 },
+      { seed: 20260403, numRuns: 30 },
     );
   });
 
@@ -128,7 +128,7 @@ describe("hash chain property tests", () => {
           expect(result.errors.length).toBeGreaterThan(0);
         },
       ),
-      { numRuns: 30 },
+      { seed: 20260404, numRuns: 30 },
     );
   });
 
@@ -154,7 +154,7 @@ describe("hash chain property tests", () => {
           expect(result.valid).toBe(true);
         },
       ),
-      { numRuns: 30 },
+      { seed: 20260405, numRuns: 30 },
     );
   });
 
@@ -180,7 +180,7 @@ describe("hash chain property tests", () => {
           expect(result.errors.some((e) => e.position === allEvents[0]!.globalPosition)).toBe(true);
         },
       ),
-      { numRuns: 30 },
+      { seed: 20260406, numRuns: 30 },
     );
   });
 
@@ -210,7 +210,7 @@ describe("hash chain property tests", () => {
           expect(result.valid).toBe(false);
         },
       ),
-      { numRuns: 30 },
+      { seed: 20260407, numRuns: 30 },
     );
   });
 
@@ -232,7 +232,7 @@ describe("hash chain property tests", () => {
           expect(r2.lastVerifiedPosition).toBe(r3.lastVerifiedPosition);
         },
       ),
-      { numRuns: 30 },
+      { seed: 20260408, numRuns: 30 },
     );
   });
 
@@ -250,7 +250,7 @@ describe("hash chain property tests", () => {
           expect(result.valid).toBe(true);
         },
       ),
-      { numRuns: 30 },
+      { seed: 20260409, numRuns: 30 },
     );
   });
 });

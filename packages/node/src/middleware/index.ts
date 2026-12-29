@@ -16,7 +16,14 @@ export {
 } from "./idempotency.js";
 export type { IdempotencyStore, CachedResponse } from "./idempotency.js";
 export { computeETag, checkIfMatch, setETag } from "./etag.js";
-export { authMiddleware, requirePermission, verifyJwt, signJwt } from "./auth.js";
+export {
+  authMiddleware,
+  requirePermission,
+  verifyJwt,
+  signJwt,
+  deriveApiKeyIdentity,
+  resolveApiKeyIdentity,
+} from "./auth.js";
 export type { AuthConfig } from "./auth.js";
 export {
   REQUEST_SIGNATURE_PROTOCOL,

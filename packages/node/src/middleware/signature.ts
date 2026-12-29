@@ -284,7 +284,67 @@ export interface ReplayStore {
     timestampMs: number,
     nowMs?: number,
   ): void | Promise<void>;
+  /**
+   * Optional atomic check-and-record claim for single-node or distributed stores.
+   * Returns `true` if `(actorId, nonce)` was freshly claimed, `false` if already seen.
+   */
+  tryClaim?(
+    actorId: string,
+    nonce: string,
+    timestampMs: number,
+    nowMs?: number,
+  ): boolean | Promise<boolean>;
   size?(): number;
+}
+
+/**
+ * Per-store single-flight lock table serializing concurrent replay checks for
+ * the same `(actorId, nonce)` across async `hasSeen` / `recordVerified` awaits.
+ */
+const replayLocks = new WeakMap<ReplayStore, Map<string, Promise<void>>>();
+
+function getReplayLockMap(store: ReplayStore): Map<string, Promise<void>> {
+  let map = replayLocks.get(store);
+  if (map === undefined) {
+    map = new Map<string, Promise<void>>();
+    replayLocks.set(store, map);
+  }
+  return map;
+}
+
+/**
+ * Synchronously claim a slot in the per-(actorId, nonce) serialization queue
+ * before any `await`, eliminating TOCTOU replay races on concurrent identical
+ * requests while allowing invalid-signature requests to release without
+ * poisoning a concurrent valid request.
+ */
+function acquireReplayKeySlot(
+  store: ReplayStore,
+  replayKey: string,
+): { readonly waitForTurn: Promise<void>; readonly release: () => void } {
+  const lockMap = getReplayLockMap(store);
+  const previous = lockMap.get(replayKey) ?? Promise.resolve();
+  let releaseFn!: () => void;
+  const current = new Promise<void>((resolve) => {
+    releaseFn = resolve;
+  });
+  const tail = previous.then(
+    () => current,
+    () => current,
+  );
+  lockMap.set(replayKey, tail);
+
+  let released = false;
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    if (lockMap.get(replayKey) === tail) {
+      lockMap.delete(replayKey);
+    }
+    releaseFn();
+  };
+
+  return { waitForTurn: previous, release };
 }
 
 interface ReplayExpiryEntry {
@@ -352,16 +412,28 @@ export function createReplayStore(
 
   return {
     hasSeen(actorId: string, nonce: string, nowMs = Date.now()): boolean {
-      const key = `${actorId}:${nonce}`;
+      const key = `${actorId}\0${nonce}`;
       const expiryMs = entries.get(key);
       return expiryMs !== undefined && expiryMs >= nowMs;
     },
     recordVerified(actorId: string, nonce: string, timestampMs: number, nowMs = Date.now()): void {
       prune(nowMs);
-      const key = `${actorId}:${nonce}`;
+      const key = `${actorId}\0${nonce}`;
       const expiryMs = Math.max(nowMs, timestampMs) + windowMs;
       entries.set(key, expiryMs);
       pushExpiry({ key, expiryMs });
+    },
+    tryClaim(actorId: string, nonce: string, timestampMs: number, nowMs = Date.now()): boolean {
+      prune(nowMs);
+      const key = `${actorId}\0${nonce}`;
+      const existing = entries.get(key);
+      if (existing !== undefined && existing >= nowMs) {
+        return false;
+      }
+      const expiryMs = Math.max(nowMs, timestampMs) + windowMs;
+      entries.set(key, expiryMs);
+      pushExpiry({ key, expiryMs });
+      return true;
     },
     size(): number {
       return entries.size;
@@ -479,15 +551,33 @@ export async function verifySignedRequest(params: {
     return refuseEqualized("stale-timestamp");
   }
 
-  if (await replayStore.hasSeen(actorId, nonce, nowMs)) {
-    return refuseEqualized("replay-detected", true);
-  }
+  // Acquire per-(actorId, nonce) single-flight slot synchronously BEFORE any
+  // await so concurrent identical signed requests cannot race past hasSeen()
+  // before recordVerified() commits.
+  const replayKey = `${actorId}\0${nonce}`;
+  const slot = acquireReplayKeySlot(replayStore, replayKey);
+  try {
+    await slot.waitForTurn;
 
-  if (!verifyCanonicalRequestSignature(canonical, signature, matched.publicKey)) {
-    return { ok: false, status: 401, code: "UNAUTHORIZED", reason: "invalid-signature" };
-  }
+    if (await replayStore.hasSeen(actorId, nonce, nowMs)) {
+      return refuseEqualized("replay-detected", true);
+    }
 
-  await replayStore.recordVerified(actorId, nonce, timestampMs, nowMs);
+    if (!verifyCanonicalRequestSignature(canonical, signature, matched.publicKey)) {
+      return { ok: false, status: 401, code: "UNAUTHORIZED", reason: "invalid-signature" };
+    }
+
+    if (typeof replayStore.tryClaim === "function") {
+      const claimed = await replayStore.tryClaim(actorId, nonce, timestampMs, nowMs);
+      if (!claimed) {
+        return refuseEqualized("replay-detected", true);
+      }
+    } else {
+      await replayStore.recordVerified(actorId, nonce, timestampMs, nowMs);
+    }
+  } finally {
+    slot.release();
+  }
 
   return {
     ok: true,

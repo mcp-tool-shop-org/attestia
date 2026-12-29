@@ -17,7 +17,7 @@
  * - Data envelope unwrapping fallback
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { HttpClient } from "../src/http-client.js";
 import { AttestiaError } from "../src/types.js";
 
@@ -357,6 +357,14 @@ describe("HttpClient error handling", () => {
 // =============================================================================
 
 describe("HttpClient retry logic", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("retries on 5xx errors", async () => {
     const mockFetch = createMockFetch([
       { status: 500, body: { error: { code: "SERVER_ERROR", message: "Internal error" } } },
@@ -369,7 +377,9 @@ describe("HttpClient retry logic", () => {
       retries: 2,
     });
 
-    const result = await client.get<{ success: boolean }>("/test");
+    const promise = client.get<{ success: boolean }>("/test");
+    await vi.runAllTimersAsync();
+    const result = await promise;
     expect(result.data).toEqual({ success: true });
     expect(mockFetch).toHaveBeenCalledTimes(2); // First failed, second succeeded
   });
@@ -386,7 +396,10 @@ describe("HttpClient retry logic", () => {
       retries: 1,
     });
 
-    await expect(client.get("/test")).rejects.toThrow(AttestiaError);
+    const promise = client.get("/test");
+    const assertion = expect(promise).rejects.toThrow(AttestiaError);
+    await vi.runAllTimersAsync();
+    await assertion;
     expect(mockFetch).toHaveBeenCalledTimes(2); // Initial + 1 retry
   });
 });
@@ -396,11 +409,15 @@ describe("HttpClient retry logic", () => {
 // =============================================================================
 
 describe("HttpClient timeout", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("throws TIMEOUT when the request outlives the timeout (abort honoured)", async () => {
-    // The mock would take 5000ms, but the client's 50ms timeout fires first and
-    // aborts the request via its AbortController. createMockFetch honours that
-    // signal and rejects promptly with an AbortError, which fetchWithTimeout
-    // normalises to a TIMEOUT AttestiaError — so this resolves in ~50ms, not 5s.
     const mockFetch = createMockFetch([
       { status: 200, body: { data: {} }, delay: 5000 },
     ]);
@@ -408,24 +425,22 @@ describe("HttpClient timeout", () => {
     const client = new HttpClient({
       baseUrl: "https://api.example.com",
       fetchFn: mockFetch,
-      timeout: 50, // Very short timeout — must win the race against the delay.
+      timeout: 50,
       retries: 0,
     });
 
-    // Must genuinely reject with a TIMEOUT (the abort must propagate) — not
-    // merely "not hang". A single request is made so the one-entry mock is not
-    // exhausted.
-    try {
-      await client.get("/slow-endpoint");
-      expect.fail("Expected the request to time out");
-    } catch (error) {
-      expect(error).toBeInstanceOf(AttestiaError);
-      expect((error as AttestiaError).code).toBe("TIMEOUT");
-      expect((error as AttestiaError).message).toContain("timed out");
-      expect((error as AttestiaError).statusCode).toBe(0);
-    }
+    const promise = client.get("/slow-endpoint");
+    const caughtPromise = promise.then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    await vi.advanceTimersByTimeAsync(50);
+    const error = await caughtPromise;
 
-    // The mock was invoked exactly once (no retries on a timed-out GET here).
+    expect(error).toBeInstanceOf(AttestiaError);
+    expect((error as AttestiaError).code).toBe("TIMEOUT");
+    expect((error as AttestiaError).message).toContain("timed out");
+    expect((error as AttestiaError).statusCode).toBe(0);
     expect(mockFetch).toHaveBeenCalledOnce();
   });
 });
@@ -755,6 +770,14 @@ describe("HttpClient 5xx last attempt error", () => {
 // =============================================================================
 
 describe("HttpClient network error handling", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("retries on network errors and succeeds", async () => {
     const mockFetch = createMockFetch([
       { status: 0, error: new Error("ECONNREFUSED") },
@@ -767,7 +790,9 @@ describe("HttpClient network error handling", () => {
       retries: 1,
     });
 
-    const result = await client.get<{ ok: boolean }>("/test");
+    const promise = client.get<{ ok: boolean }>("/test");
+    await vi.runAllTimersAsync();
+    const result = await promise;
     expect(result.data).toEqual({ ok: true });
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
@@ -784,16 +809,18 @@ describe("HttpClient network error handling", () => {
       retries: 1,
     });
 
-    try {
-      await client.get("/test");
-      expect.fail("Should have thrown");
-    } catch (error) {
-      expect(error).toBeInstanceOf(AttestiaError);
-      const attError = error as AttestiaError;
-      expect(attError.code).toBe("NETWORK_ERROR");
-      expect(attError.message).toContain("ECONNREFUSED");
-      expect(attError.statusCode).toBe(0);
-    }
+    const caughtPromise = client.get("/test").then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    await vi.runAllTimersAsync();
+    const error = await caughtPromise;
+
+    expect(error).toBeInstanceOf(AttestiaError);
+    const attError = error as AttestiaError;
+    expect(attError.code).toBe("NETWORK_ERROR");
+    expect(attError.message).toContain("ECONNREFUSED");
+    expect(attError.statusCode).toBe(0);
   });
 
   it("handles non-Error throw from fetch (string coercion)", async () => {
@@ -908,6 +935,14 @@ describe("HttpClient timeout (deterministic)", () => {
 // =============================================================================
 
 describe("HttpClient POST retry safety (D6-A-004)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("does NOT retry a POST on a network error by default", async () => {
     // A network error after a server-side mutation must not blindly replay
     // the mutation. By default only idempotent methods (GET) retry.
@@ -959,7 +994,9 @@ describe("HttpClient POST retry safety (D6-A-004)", () => {
       retries: 2,
     });
 
-    const result = await client.get<{ ok: boolean }>("/test");
+    const promise = client.get<{ ok: boolean }>("/test");
+    await vi.runAllTimersAsync();
+    const result = await promise;
     expect(result.data).toEqual({ ok: true });
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
@@ -979,7 +1016,9 @@ describe("HttpClient POST retry safety (D6-A-004)", () => {
       retryMutations: true,
     });
 
-    const result = await client.post<{ id: string }>("/api/v1/intents", { id: "x" });
+    const promise = client.post<{ id: string }>("/api/v1/intents", { id: "x" });
+    await vi.runAllTimersAsync();
+    const result = await promise;
     expect(result.data).toEqual({ id: "ok" });
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
@@ -1229,12 +1268,18 @@ describe("HttpClient response size limit", () => {
 // =============================================================================
 
 describe("request deadline (M8)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("aborts retries when total deadline would be exceeded", async () => {
-    // Simulate slow server: each response takes time, 500 triggers retry
     let callCount = 0;
     const slowFetch = async (_url: string, _init?: RequestInit): Promise<Response> => {
       callCount++;
-      // Simulate ~100ms per call
       await new Promise((resolve) => setTimeout(resolve, 100));
       return new Response(JSON.stringify({ error: { code: "SERVER_ERROR" } }), {
         status: 500,
@@ -1245,18 +1290,20 @@ describe("request deadline (M8)", () => {
     const client = new HttpClient({
       baseUrl: "https://api.example.com",
       fetchFn: slowFetch,
-      timeout: 500,    // 500ms total deadline
-      retries: 10,     // Would be 10 retries if not deadline-limited
+      timeout: 500,
+      retries: 10,
     });
 
     const start = Date.now();
-    await expect(client.get("/slow")).rejects.toThrow();
+    const promise = client.get("/slow");
+    const assertion = expect(promise).rejects.toThrow();
+    await vi.runAllTimersAsync();
+    await assertion;
     const elapsed = Date.now() - start;
 
-    // Should have stopped well before 10 retries × backoff would take
-    // With deadline of 500ms, we shouldn't go beyond ~600ms (some tolerance)
+    // Virtual time stops well before 10 retries × exponential backoff
     expect(elapsed).toBeLessThan(3000);
-    // Should have made at least 1 attempt
     expect(callCount).toBeGreaterThanOrEqual(1);
+    expect(callCount).toBeLessThan(10);
   });
 });

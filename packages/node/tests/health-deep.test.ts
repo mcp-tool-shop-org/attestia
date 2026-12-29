@@ -172,4 +172,71 @@ describe("readiness flip observability (B-NODE-007)", () => {
     expect(warn).not.toHaveBeenCalled();
     expect(incrementCounter).not.toHaveBeenCalled();
   });
+
+  // ===========================================================================
+  // A18: O(1) readiness integrity watermark + tamper detection still fails closed
+  // ===========================================================================
+
+  it("uses O(1) verifyHeadIntegrity on /ready probes without calling full O(N) verifyIntegrity", async () => {
+    const registry = makeRegistry();
+    const service = await registry.getOrCreate("test-tenant");
+    service.eventStore.append("s1", [
+      {
+        type: "vault.intent.declared",
+        metadata: {
+          eventId: "e1",
+          timestamp: new Date().toISOString(),
+          actor: "test",
+          correlationId: "c1",
+          source: "vault",
+        },
+        payload: { intentId: "i1" },
+      },
+    ]);
+
+    const fullVerifySpy = vi.spyOn(service.eventStore, "verifyIntegrity");
+    const routes = createHealthRoutes(registry);
+
+    const res = await routes.request("/ready");
+    expect(res.status).toBe(200);
+    expect(fullVerifySpy).not.toHaveBeenCalled();
+  });
+
+  it("fails closed with 503 and reason=integrity when the event store head is tampered", async () => {
+    const warn = vi.fn();
+    const incrementCounter = vi.fn();
+    const registry = makeRegistry();
+    const service = await registry.getOrCreate("test-tenant");
+    service.eventStore.append("s1", [
+      {
+        type: "vault.intent.declared",
+        metadata: {
+          eventId: "e1",
+          timestamp: new Date().toISOString(),
+          actor: "test",
+          correlationId: "c1",
+          source: "vault",
+        },
+        payload: { intentId: "i1" },
+      },
+    ]);
+
+    // Tamper the head event payload in memory
+    const internal = service.eventStore as unknown as {
+      _globalLog: Array<{ event: { payload: Record<string, unknown> } }>;
+    };
+    internal._globalLog[0]!.event.payload = { intentId: "tampered" };
+
+    const routes = createHealthRoutes(registry, {
+      logger: { warn },
+      metrics: { incrementCounter },
+    });
+
+    const res = await routes.request("/ready");
+    expect(res.status).toBe(503);
+    expect(incrementCounter).toHaveBeenCalledWith(
+      READINESS_FAILURE_COUNTER,
+      expect.objectContaining({ reason: "integrity" }),
+    );
+  });
 });

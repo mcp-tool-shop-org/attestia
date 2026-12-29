@@ -90,6 +90,19 @@ export class TenantRegistry {
   }
 
   /**
+   * Check whether a Merkle root is anchored in any initialized tenant's
+   * historical attestation root registry (used by public proof verification).
+   */
+  isTrustedMerkleRoot(root: string): boolean {
+    for (const service of this._tenants.values()) {
+      if (service.isTrustedMerkleRoot(root)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Gracefully stop all tenant services.
    */
   async stopAll(): Promise<void> {

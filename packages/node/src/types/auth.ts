@@ -74,6 +74,12 @@ export interface Ed25519KeyRecord {
 // =============================================================================
 
 export interface ApiKeyRecord {
+  /**
+   * Optional non-secret public identifier for audit logs and separation-of-duties.
+   * When omitted, authMiddleware derives a deterministic non-reversible SHA-256
+   * fingerprint prefix (`apikey:<16-hex>`) so the raw secret never leaks.
+   */
+  readonly id?: string | undefined;
   readonly key: string;
   readonly role: Role;
   readonly tenantId: string;

@@ -13,6 +13,7 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
+import { MerkleTree, hashAttestation, packageAttestationProof } from "@attestia/proof";
 import { createApp } from "../../src/app.js";
 import type { AppInstance } from "../../src/app.js";
 
@@ -398,5 +399,93 @@ describe("proof round-trip", () => {
     expect(verRes.status).toBe(200);
     const verBody = (await verRes.json()) as { data: { valid: boolean } };
     expect(verBody.data.valid).toBe(true);
+  });
+});
+
+// =============================================================================
+// A05 & A38: Historical trusted root anchoring + cached Merkle tree
+// =============================================================================
+
+describe("historical root anchoring & cached attestation tree (A05, A38)", () => {
+  it("rejects fabricated self-consistent proofs with untrusted Merkle roots on both API and public endpoints", async () => {
+    const instance = createTestApp();
+    // Seed at least one real attestation so the node has a non-empty root history
+    await createAttestation(instance);
+
+    // Attacker fabricates a cryptographically self-consistent proof offline
+    const fakeAttestation = {
+      id: "att:fabricated",
+      reportHash: "9".repeat(64),
+      attestorId: "forger",
+      attestedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const fakeHash = hashAttestation(fakeAttestation);
+    const fakeTree = MerkleTree.build([fakeHash]);
+    const forgedPkg = packageAttestationProof(fakeAttestation, [fakeHash], fakeTree, 0);
+    expect(forgedPkg).not.toBeNull();
+
+    // Authenticated verify endpoint MUST reject untrusted root
+    const apiRes = await instance.app.request(
+      makeRequest("/api/v1/proofs/verify", "POST", forgedPkg),
+    );
+    expect(apiRes.status).toBe(200);
+    const apiBody = (await apiRes.json()) as { data: { valid: boolean; reason?: string } };
+    expect(apiBody.data.valid).toBe(false);
+    expect(apiBody.data.reason).toMatch(/untrusted merkle root/i);
+
+    // Public verify endpoint MUST also reject untrusted root
+    const pubRes = await instance.app.request(
+      makeRequest("/public/v1/proofs/verify", "POST", forgedPkg),
+    );
+    expect(pubRes.status).toBe(200);
+    const pubBody = (await pubRes.json()) as { data: { valid: boolean; reason?: string } };
+    expect(pubBody.data.valid).toBe(false);
+    expect(pubBody.data.reason).toMatch(/untrusted merkle root/i);
+  });
+
+  it("keeps historical proof packages verifiable after newer attestations advance the Merkle root", async () => {
+    const instance = createTestApp();
+    const att1 = await createAttestation(instance);
+
+    // Mint proof package anchored at historical root R1
+    const gen1 = await instance.app.request(makeRequest(`/api/v1/proofs/attestation/${att1}`));
+    expect(gen1.status).toBe(200);
+    const pkg1 = ((await gen1.json()) as { data: { merkleRoot: string } }).data;
+
+    // Append a second attestation so the current Merkle root advances to R2 !== R1
+    await createAttestation(instance);
+    const rootRes = await instance.app.request(makeRequest("/api/v1/proofs/merkle-root"));
+    const root2 = ((await rootRes.json()) as { data: { merkleRoot: string } }).data.merkleRoot;
+    expect(root2).not.toBe(pkg1.merkleRoot);
+
+    // Historical proof pkg1 (anchored to R1) still verifies on both endpoints
+    const apiVerify = await instance.app.request(
+      makeRequest("/api/v1/proofs/verify", "POST", pkg1),
+    );
+    expect(((await apiVerify.json()) as { data: { valid: boolean } }).data.valid).toBe(true);
+
+    const pubVerify = await instance.app.request(
+      makeRequest("/public/v1/proofs/verify", "POST", pkg1),
+    );
+    expect(((await pubVerify.json()) as { data: { valid: boolean } }).data.valid).toBe(true);
+  });
+
+  it("reuses the cached MerkleTree across read requests and invalidates on new attestations", async () => {
+    const instance = createTestApp();
+    const att1 = await createAttestation(instance);
+    const service = await instance.tenantRegistry.getOrCreate("test-tenant");
+
+    const first = service.getAttestationTree();
+    const second = service.getAttestationTree();
+    expect(second.tree).toBe(first.tree);
+    expect(service.getAttestationIndex(att1)).toBe(0);
+    expect(service.getAttestationIndex("att:does-not-exist")).toBe(-1);
+
+    // Appending a new attestation invalidates the cached tree
+    await createAttestation(instance);
+    const third = service.getAttestationTree();
+    expect(third.tree).not.toBe(first.tree);
+    expect(service.listTrustedMerkleRoots()).toContain(first.root);
+    expect(service.listTrustedMerkleRoots()).toContain(third.root);
   });
 });

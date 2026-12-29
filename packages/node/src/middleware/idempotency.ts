@@ -8,17 +8,23 @@
  * response is returned instead of re-executing the handler.
  *
  * Scoping (security-critical): the cache key is NOT the raw client-supplied
- * Idempotency-Key. It is composed of the authenticated tenant, the HTTP method
- * and concrete request path, AND the Idempotency-Key:
+ * Idempotency-Key. It is a SHA-256 digest of the authenticated tenant, auth
+ * type, principal identity, role, HTTP method, concrete request path, AND the
+ * Idempotency-Key.
  *
- *     `${tenantId}:${method} ${path}:${idempotencyKey}`
- *
- * This prevents two distinct failures that a global, key-only store has:
+ * This prevents three distinct failures that a coarse store has:
  *   - Cross-tenant leakage (D6-A-001): tenant B replaying tenant A's cached
  *     mutation response by reusing the same key + body.
  *   - Wrong-result replay (D6-A-002): the same key on a different route/param
  *     (e.g. /intents/A/approve then /intents/B/approve) replaying the first
  *     response instead of acting on the second resource.
+ *   - Cross-role / permission bypass (A34): a lower-privileged principal (e.g.
+ *     viewer) in the same tenant replaying or probing an admin/operator cached
+ *     mutation response before route-level `requirePermission` runs.
+ *
+ * Concurrency: concurrent POST requests sharing the same scoped key are
+ * coalesced onto a single in-flight execution so the underlying mutation runs
+ * at most once even under parallel retries.
  */
 
 import { createHash } from "node:crypto";
@@ -197,9 +203,32 @@ export class InMemoryIdempotencyStore implements IdempotencyStore {
 
 export const IDEMPOTENCY_HEADER = "Idempotency-Key";
 
+interface InFlightIdempotencyEntry {
+  readonly bodyHash: string;
+  readonly promise: Promise<CachedResponse | undefined>;
+}
+
+const inFlightByStore = new WeakMap<
+  IdempotencyStore,
+  Map<string, InFlightIdempotencyEntry>
+>();
+
+function getInFlightMap(
+  store: IdempotencyStore,
+): Map<string, InFlightIdempotencyEntry> {
+  let map = inFlightByStore.get(store);
+  if (map === undefined) {
+    map = new Map<string, InFlightIdempotencyEntry>();
+    inFlightByStore.set(store, map);
+  }
+  return map;
+}
+
 export function idempotencyMiddleware(
   store: IdempotencyStore,
 ): MiddlewareHandler<AppEnv> {
+  const inFlight = getInFlightMap(store);
+
   return async (c, next) => {
     if (c.req.method !== "POST") {
       return next();
@@ -210,61 +239,114 @@ export function idempotencyMiddleware(
       return next();
     }
 
-    // Bind the cache entry to the authenticated tenant. Without a resolved
-    // tenant we cannot guarantee isolation, so we fail closed: skip caching
-    // entirely rather than risk a shared, tenant-less bucket (D6-A-001).
+    // Bind the cache entry to the authenticated tenant + principal + role.
+    // Without resolved auth we fail closed: skip caching entirely rather than
+    // risk a shared, unauthenticated bucket (D6-A-001).
     const auth = c.get("auth");
     if (auth === undefined) {
       return next();
     }
 
-    // Scope the cache key to tenant + method + concrete path + the client key.
-    // The concrete path (not the route template) keeps per-param requests
-    // distinct, e.g. /intents/A/approve vs /intents/B/approve (D6-A-002).
-    const storeKey = `${auth.tenantId}:${c.req.method} ${c.req.path}:${idempotencyKey}`;
+    // Scope the cache key to tenant + principal (type, identity, role) +
+    // method + concrete path + client Idempotency-Key. Hashing into a SHA-256
+    // digest avoids delimiter collisions and keeps any identity strings opaque.
+    // Because role & principal are bound into the key, a lower-privileged
+    // caller (e.g. viewer) can NEVER hit a privileged caller's cache entry and
+    // will always fall through to route-level requirePermission() → 403.
+    const storeKey = createHash("sha256")
+      .update(
+        `${auth.tenantId}\0${auth.type}\0${auth.identity}\0${auth.role}\0${c.req.method}\0${c.req.path}\0${idempotencyKey}`,
+      )
+      .digest("hex");
 
     // Read the request body and compute its hash for comparison
     const requestBody = await c.req.text();
     const requestBodyHash = createHash("sha256").update(requestBody).digest("hex");
 
-    const cached = store.get(storeKey);
-    if (cached !== undefined) {
-      // Same key but different body → cache poisoning attempt
-      if (cached.bodyHash !== requestBodyHash) {
-        return c.json(
-          createErrorEnvelope(
-            "IDEMPOTENCY_MISMATCH",
-            "Idempotency key reuse with different request body",
-            "Reuse this Idempotency-Key only for byte-identical retries; use a fresh key for a different request.",
-          ),
-          422,
-        );
+    // Single-flight check/coalesce loop: no `await` occurs between checking
+    // `store`/`inFlight` and inserting our own in-flight reservation.
+    while (true) {
+      const cached = store.get(storeKey);
+      if (cached !== undefined) {
+        // Same key but different body → cache poisoning attempt
+        if (cached.bodyHash !== requestBodyHash) {
+          return c.json(
+            createErrorEnvelope(
+              "IDEMPOTENCY_MISMATCH",
+              "Idempotency key reuse with different request body",
+              "Reuse this Idempotency-Key only for byte-identical retries; use a fresh key for a different request.",
+            ),
+            422,
+          );
+        }
+
+        for (const [key, value] of Object.entries(cached.headers)) {
+          c.header(key, value);
+        }
+        c.header("X-Idempotent-Replay", "true");
+        return c.body(cached.body, cached.status as 200);
       }
 
-      for (const [key, value] of Object.entries(cached.headers)) {
-        c.header(key, value);
+      const active = inFlight.get(storeKey);
+      if (active !== undefined) {
+        if (active.bodyHash !== requestBodyHash) {
+          return c.json(
+            createErrorEnvelope(
+              "IDEMPOTENCY_MISMATCH",
+              "Idempotency key reuse with different request body",
+              "Reuse this Idempotency-Key only for byte-identical retries; use a fresh key for a different request.",
+            ),
+            422,
+          );
+        }
+
+        const completed = await active.promise;
+        if (completed !== undefined) {
+          for (const [key, value] of Object.entries(completed.headers)) {
+            c.header(key, value);
+          }
+          c.header("X-Idempotent-Replay", "true");
+          return c.body(completed.body, completed.status as 200);
+        }
+        // Leader did not produce a cacheable 2xx/3xx response (e.g. 4xx/5xx);
+        // re-check store / compete cleanly to execute.
+        continue;
       }
-      c.header("X-Idempotent-Replay", "true");
-      return c.body(cached.body, cached.status as 200);
-    }
 
-    await next();
-
-    if (c.res.status < 400) {
-      const clonedRes = c.res.clone();
-      const body = await clonedRes.text();
-      const headers: Record<string, string> = {};
-      clonedRes.headers.forEach((value, key) => {
-        headers[key] = value;
+      // Claim single-flight leadership synchronously before awaiting `next()`.
+      let resolveInFlight!: (result: CachedResponse | undefined) => void;
+      const promise = new Promise<CachedResponse | undefined>((resolve) => {
+        resolveInFlight = resolve;
       });
+      inFlight.set(storeKey, { bodyHash: requestBodyHash, promise });
 
-      store.set(storeKey, {
-        status: clonedRes.status,
-        body,
-        headers,
-        cachedAt: Date.now(),
-        bodyHash: requestBodyHash,
-      });
+      let cachedResult: CachedResponse | undefined;
+      try {
+        await next();
+
+        if (c.res.status < 400) {
+          const clonedRes = c.res.clone();
+          const body = await clonedRes.text();
+          const headers: Record<string, string> = {};
+          clonedRes.headers.forEach((value, key) => {
+            headers[key] = value;
+          });
+
+          const entry: CachedResponse = {
+            status: clonedRes.status,
+            body,
+            headers,
+            cachedAt: Date.now(),
+            bodyHash: requestBodyHash,
+          };
+          store.set(storeKey, entry);
+          cachedResult = entry;
+        }
+      } finally {
+        inFlight.delete(storeKey);
+        resolveInFlight(cachedResult);
+      }
+      return;
     }
   };
 }

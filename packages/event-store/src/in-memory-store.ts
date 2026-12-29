@@ -78,6 +78,11 @@ export class InMemoryEventStore implements EventStore {
   /** Hash of the last appended event (for chain linking) */
   private _lastHash: string = GENESIS_HASH;
 
+  /** Verified chain-head watermark for O(1) readiness checks */
+  private _verifiedPosition = 0;
+  private _verifiedHash: string = GENESIS_HASH;
+  private _integrityFailed: EventStoreIntegrityResult | null = null;
+
   /** Injected telemetry sink (defaults to a no-op; never throws). */
   private readonly _telemetry: Telemetry;
 
@@ -167,6 +172,12 @@ export class InMemoryEventStore implements EventStore {
       stream.push(stored);
       this._globalLog.push(stored);
       storedEvents.push(stored);
+    }
+
+    // Advance the O(1) verified watermark unless a full check already flagged corruption.
+    if (this._integrityFailed === null) {
+      this._verifiedPosition = this._nextGlobalPosition - 1;
+      this._verifiedHash = this._lastHash;
     }
 
     // Dispatch to subscribers
@@ -310,6 +321,13 @@ export class InMemoryEventStore implements EventStore {
   verifyIntegrity(): EventStoreIntegrityResult {
     const verifyStart = Date.now();
     const result = verifyHashChain(this._globalLog);
+    if (result.valid) {
+      this._verifiedPosition = this.globalPosition();
+      this._verifiedHash = this._lastHash;
+      this._integrityFailed = null;
+    } else {
+      this._integrityFailed = result;
+    }
     this._emit({
       op: "verify",
       level: result.valid ? "info" : "error",
@@ -318,6 +336,122 @@ export class InMemoryEventStore implements EventStore {
       attributes: { valid: result.valid, errorCount: result.errors.length },
     });
     return result;
+  }
+
+  /**
+   * O(1) constant-time chain-head integrity check using the verified watermark.
+   *
+   * Used by readiness probes (`GET /ready`) to avoid synchronously re-hashing
+   * the full event log on every probe while still failing closed on head
+   * corruption, truncation, or prior verification failures.
+   */
+  verifyHeadIntegrity(): EventStoreIntegrityResult {
+    if (this._integrityFailed !== null) {
+      return this._integrityFailed;
+    }
+
+    const len = this._globalLog.length;
+    if (len === 0) {
+      if (
+        this._verifiedPosition !== 0 ||
+        this._lastHash !== GENESIS_HASH ||
+        this._nextGlobalPosition !== 1
+      ) {
+        return {
+          valid: false,
+          lastVerifiedPosition: 0,
+          errors: [
+            {
+              position: 0,
+              reason: "Empty event store watermark mismatch — possible in-memory truncation",
+            },
+          ],
+        };
+      }
+      return { valid: true, lastVerifiedPosition: 0, errors: [] };
+    }
+
+    const head = this._globalLog[len - 1]! as StoredEvent & {
+      hash?: string;
+      previousHash?: string;
+    };
+
+    if (len !== this._verifiedPosition || head.globalPosition !== this._verifiedPosition) {
+      return {
+        valid: false,
+        lastVerifiedPosition: Math.min(len, this._verifiedPosition),
+        errors: [
+          {
+            position: head.globalPosition,
+            reason: `Head position mismatch: expected watermark ${this._verifiedPosition} (length ${this._verifiedPosition}), got position ${head.globalPosition} (length ${len})`,
+          },
+        ],
+      };
+    }
+
+    if (typeof head.hash !== "string" || typeof head.previousHash !== "string") {
+      return {
+        valid: false,
+        lastVerifiedPosition: Math.max(0, head.globalPosition - 1),
+        errors: [
+          {
+            position: head.globalPosition,
+            reason: `Head event at position ${head.globalPosition} is missing hash fields`,
+          },
+        ],
+      };
+    }
+
+    if (head.hash !== this._verifiedHash || head.hash !== this._lastHash) {
+      return {
+        valid: false,
+        lastVerifiedPosition: Math.max(0, head.globalPosition - 1),
+        errors: [
+          {
+            position: head.globalPosition,
+            reason: `Head hash mismatch against verified watermark at position ${head.globalPosition}`,
+          },
+        ],
+      };
+    }
+
+    const expectedPrevHash =
+      len === 1
+        ? GENESIS_HASH
+        : ((this._globalLog[len - 2]! as StoredEvent & { hash?: string }).hash ?? GENESIS_HASH);
+
+    if (head.previousHash !== expectedPrevHash) {
+      return {
+        valid: false,
+        lastVerifiedPosition: Math.max(0, head.globalPosition - 1),
+        errors: [
+          {
+            position: head.globalPosition,
+            reason: `Head previousHash mismatch at position ${head.globalPosition}`,
+          },
+        ],
+      };
+    }
+
+    const recomputed = computeEventHash(head, head.previousHash);
+    if (recomputed !== head.hash) {
+      return {
+        valid: false,
+        lastVerifiedPosition: Math.max(0, head.globalPosition - 1),
+        errors: [
+          {
+            position: head.globalPosition,
+            reason: `Head event hash mismatch at position ${head.globalPosition}`,
+          },
+        ],
+      };
+    }
+
+    return {
+      valid: true,
+      lastVerifiedPosition: this._verifiedPosition,
+      errors: [],
+    };
   }
 
   // ─── Internal ───────────────────────────────────────────────────────

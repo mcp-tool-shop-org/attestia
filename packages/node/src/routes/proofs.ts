@@ -19,13 +19,10 @@ import { createErrorEnvelope } from "../types/error.js";
 import { validateBody } from "../middleware/validate.js";
 import { requirePermission } from "../middleware/auth.js";
 import {
-  MerkleTree,
-  hashAttestation,
   packageAttestationProof,
-  verifyAttestationProof,
+  verifyAttestationProofDetailed,
 } from "@attestia/proof";
 import type { AttestationProofPackage } from "@attestia/proof";
-import type { AttestationRecord } from "@attestia/reconciler";
 
 // =============================================================================
 // Zod Schemas
@@ -57,25 +54,31 @@ const ProofPackageSchema = z.object({
 // Helpers
 // =============================================================================
 
-/**
- * Build a Merkle tree from the attestation records in a service.
- *
- * Each leaf is the attestation's OWN canonical hash (`hashAttestation` over the
- * full record), NOT `reportHash`. This is the same hash `packageAttestationProof`
- * binds the inclusion proof to, so a proof minted from this tree satisfies the
- * proof package's leaf↔attestation binding. `reportHash` is a hash of the
- * reconciliation report, not of the attestation record, and would not bind.
- *
- * `/merkle-root` and `/attestation/:id` both route through this helper so they
- * share one leaf basis and therefore one root.
- */
-function buildAttestationTree(service: {
-  listAttestations(): readonly AttestationRecord[];
-}): { tree: MerkleTree; attestations: readonly AttestationRecord[]; hashes: string[] } {
-  const attestations = service.listAttestations();
-  const hashes = attestations.map((a) => hashAttestation(a));
-  const tree = MerkleTree.build(hashes);
-  return { tree, attestations, hashes };
+function verifyAnchoredProof(
+  pkg: AttestationProofPackage,
+  isTrustedRoot: (root: string) => boolean,
+): { readonly valid: boolean; readonly reason?: string; readonly verifiedAt: string } {
+  const verifiedAt = new Date().toISOString();
+  const detailed = verifyAttestationProofDetailed(pkg);
+  if (!detailed.valid) {
+    const failed = detailed.checks.find((ch) => !ch.passed);
+    return {
+      valid: false,
+      reason: failed?.detail ?? "Proof cryptographic verification failed",
+      verifiedAt,
+    };
+  }
+
+  if (!isTrustedRoot(pkg.merkleRoot)) {
+    return {
+      valid: false,
+      reason:
+        "Untrusted Merkle root: proof root is not anchored in this node's historical attestation roots",
+      verifiedAt,
+    };
+  }
+
+  return { valid: true, verifiedAt };
 }
 
 // =============================================================================
@@ -88,8 +91,7 @@ export function createProofRoutes(): Hono<AppEnv> {
   // GET /api/v1/proofs/merkle-root
   routes.get("/merkle-root", (c) => {
     const service = c.get("service");
-    const { tree, hashes } = buildAttestationTree(service);
-    const root = tree.getRoot();
+    const { root, hashes } = service.getAttestationTree();
 
     return c.json({
       data: {
@@ -105,12 +107,8 @@ export function createProofRoutes(): Hono<AppEnv> {
     const attestationId = c.req.param("id");
     const service = c.get("service");
 
-    // Build the tree over the SAME leaf basis as /merkle-root (each leaf is the
-    // attestation's own canonical hash) so the roots stay consistent and the
-    // packaged proof's leaf binds to the attestation.
-    const { tree, attestations, hashes } = buildAttestationTree(service);
-    const index = attestations.findIndex((a) => a.id === attestationId);
-
+    // O(1) ID existence check BEFORE building or querying the cached Merkle tree.
+    const index = service.getAttestationIndex(attestationId);
     if (index === -1) {
       return c.json(
         createErrorEnvelope(
@@ -121,6 +119,7 @@ export function createProofRoutes(): Hono<AppEnv> {
       );
     }
 
+    const { tree, attestations, hashes } = service.getAttestationTree();
     const attestation = attestations[index]!;
 
     const pkg = packageAttestationProof(attestation, hashes, tree, index);
@@ -140,15 +139,13 @@ export function createProofRoutes(): Hono<AppEnv> {
 
   // POST /api/v1/proofs/verify
   routes.post("/verify", requirePermission("write"), validateBody(ProofPackageSchema), (c) => {
+    const service = c.get("service");
     const pkg = c.get("validatedBody") as AttestationProofPackage;
-    const valid = verifyAttestationProof(pkg);
+    const verification = verifyAnchoredProof(pkg, (root) =>
+      service.isTrustedMerkleRoot(root),
+    );
 
-    return c.json({
-      data: {
-        valid,
-        verifiedAt: new Date().toISOString(),
-      },
-    });
+    return c.json({ data: verification });
   });
 
   return routes;
@@ -158,20 +155,17 @@ export function createProofRoutes(): Hono<AppEnv> {
 // Public Routes (no auth required)
 // =============================================================================
 
-export function createPublicProofRoutes(): Hono<AppEnv> {
+export function createPublicProofRoutes(
+  isTrustedRoot: (root: string) => boolean = () => false,
+): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
 
   // POST /public/v1/proofs/verify
   routes.post("/verify", validateBody(ProofPackageSchema), (c) => {
     const pkg = c.get("validatedBody") as AttestationProofPackage;
-    const valid = verifyAttestationProof(pkg);
+    const verification = verifyAnchoredProof(pkg, isTrustedRoot);
 
-    return c.json({
-      data: {
-        valid,
-        verifiedAt: new Date().toISOString(),
-      },
-    });
+    return c.json({ data: verification });
   });
 
   return routes;

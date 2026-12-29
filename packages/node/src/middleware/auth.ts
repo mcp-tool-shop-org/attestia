@@ -17,7 +17,7 @@
  * On failure, returns 400, 401, or 403.
  */
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../types/api-contract.js";
 import type {
@@ -38,6 +38,33 @@ import {
   verifySignedRequest,
   type ReplayStore,
 } from "./signature.js";
+
+// =============================================================================
+// API Key Identity Helpers (Non-Secret)
+// =============================================================================
+
+/**
+ * Derive a deterministic, non-reversible identifier for an API key secret so
+ * raw API keys never enter `auth.identity`, audit logs, or funding-gate records.
+ */
+export function deriveApiKeyIdentity(apiKey: string): string {
+  const digest = createHash("sha256").update(apiKey, "utf8").digest("hex").slice(0, 16);
+  return `apikey:${digest}`;
+}
+
+/**
+ * Resolve the non-secret principal identity for an {@link ApiKeyRecord}.
+ *
+ * Uses the configured public `record.id` when provided and distinct from the
+ * raw secret key; otherwise falls back to {@link deriveApiKeyIdentity}.
+ */
+export function resolveApiKeyIdentity(record: ApiKeyRecord): string {
+  const explicitId = record.id?.trim();
+  if (explicitId !== undefined && explicitId.length > 0 && explicitId !== record.key) {
+    return explicitId;
+  }
+  return deriveApiKeyIdentity(record.key);
+}
 
 // =============================================================================
 // Auth Middleware
@@ -181,7 +208,7 @@ export function authMiddleware(config: AuthConfig): MiddlewareHandler<AppEnv> {
         }
         auth = {
           type: "api-key",
-          identity: record.key,
+          identity: resolveApiKeyIdentity(record),
           role: record.role,
           tenantId: record.tenantId,
         };

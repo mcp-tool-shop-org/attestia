@@ -345,3 +345,128 @@ describe("SDK → Server integration: compliance via raw requests", () => {
     }
   });
 });
+
+// =============================================================================
+// Route Contract Parity: Verify, Treasury, Vault, Governance against createApp()
+// =============================================================================
+
+describe("SDK → Server route contract parity (A08)", () => {
+  it("client.verify.stateHash() calls GET /api/v1/verify/hash and returns current GlobalStateHash", async () => {
+    const res = await client.verify.stateHash();
+
+    expect(res.status).toBe(200);
+    expect(res.data.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(res.data.computedAt).toBeTruthy();
+    expect(res.data.subsystems?.ledger).toMatch(/^[0-9a-f]{64}$/);
+    expect(res.data.subsystems?.registrum).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("client.verify.replay() calls POST /api/v1/verify/replay with real exported snapshots", async () => {
+    const appFetch = createAppFetch(instance);
+    const stateRes = await appFetch("http://localhost/api/v1/export/state", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    });
+    expect(stateRes.status).toBe(200);
+    const exported = (await stateRes.json()) as {
+      data: {
+        ledgerSnapshot: Record<string, unknown>;
+        registrumSnapshot: Record<string, unknown>;
+        globalStateHash: { hash: string };
+      };
+    };
+
+    const replayRes = await client.verify.replay({
+      ledgerSnapshot: exported.data.ledgerSnapshot,
+      registrumSnapshot: exported.data.registrumSnapshot,
+      expectedHash: exported.data.globalStateHash.hash,
+    });
+    expect(replayRes.status).toBe(200);
+    expect(replayRes.data).toBeDefined();
+  });
+
+  it("exercises treasury payrollRuns, distributions, fundingGates, vault, and governance against createApp()", async () => {
+    // Vault: create envelope, allocate, budget, list, portfolio
+    const env = await client.vault.createEnvelope({
+      id: "sdk-env-1",
+      name: "Operating",
+      category: "ops",
+    });
+    expect(env.status).toBe(201);
+    expect(env.data.id).toBe("sdk-env-1");
+
+    const alloc = await client.vault.allocate("sdk-env-1", {
+      amount: "250",
+      currency: "USDC",
+      decimals: 6,
+    });
+    expect(alloc.status).toBe(200);
+
+    const budget = await client.vault.budget();
+    expect(budget.status).toBe(200);
+    expect(budget.data.envelopes.some((e) => e.id === "sdk-env-1")).toBe(true);
+
+    const envList = await client.vault.listEnvelopes({ limit: 10 });
+    expect(envList.status).toBe(200);
+    expect(envList.data.data.length).toBeGreaterThanOrEqual(1);
+
+    const portfolio = await client.vault.portfolio();
+    expect(portfolio.status).toBe(200);
+
+    // Treasury: payroll run create -> get -> list -> approve -> execute
+    const run = await client.treasury.payrollRuns.create({
+      id: "sdk-run-1",
+      period: { start: "2026-01-01", end: "2026-01-31", label: "2026-Jan" },
+    });
+    expect(run.status).toBe(201);
+    expect((await client.treasury.payrollRuns.get("sdk-run-1")).data.id).toBe("sdk-run-1");
+    expect((await client.treasury.payrollRuns.list()).data.data.length).toBeGreaterThanOrEqual(1);
+    expect((await client.treasury.payrollRuns.approve("sdk-run-1")).data.status).toBe("approved");
+    expect((await client.treasury.payrollRuns.execute("sdk-run-1")).data.status).toBe("executed");
+
+    // Treasury: distributions (register payee on service first)
+    const service = await instance.tenantRegistry.getOrCreate("test-tenant");
+    service.registerPayee("sdk-payee-1", "Payee 1", "0xpayee1");
+    const dist = await client.treasury.distributions.create({
+      id: "sdk-dist-1",
+      name: "Bonus pool",
+      strategy: "fixed",
+      pool: { amount: "100", currency: "USDC", decimals: 6 },
+      recipients: [
+        { payeeId: "sdk-payee-1", amount: { amount: "100", currency: "USDC", decimals: 6 } },
+      ],
+    });
+    expect(dist.status).toBe(201);
+    expect((await client.treasury.distributions.get("sdk-dist-1")).data.id).toBe("sdk-dist-1");
+    expect((await client.treasury.distributions.list()).data.data.length).toBeGreaterThanOrEqual(1);
+    expect((await client.treasury.distributions.compute("sdk-dist-1")).status).toBe(200);
+    expect((await client.treasury.distributions.approve("sdk-dist-1")).data.status).toBe("approved");
+    expect((await client.treasury.distributions.execute("sdk-dist-1")).status).toBe(200);
+
+    // Treasury: funding gates submit -> get -> list
+    const funding = await client.treasury.fundingGates.submit({
+      id: "sdk-fund-1",
+      description: "Infra",
+      amount: { amount: "50", currency: "USDC", decimals: 6 },
+      requestedBy: "unsecured-dev",
+    });
+    expect(funding.status).toBe(201);
+    expect((await client.treasury.fundingGates.get("sdk-fund-1")).data.id).toBe("sdk-fund-1");
+    expect((await client.treasury.fundingGates.list()).data.data.length).toBeGreaterThanOrEqual(1);
+
+    // Governance: addSigner -> changeQuorum -> getPolicy -> removeSigner
+    const addr1 = "rSdkGovSignerAAAAAAAAAAAAAAAAAAA1";
+    const addr2 = "rSdkGovSignerAAAAAAAAAAAAAAAAAAA2";
+    const p1 = await client.governance.addSigner({ address: addr1, label: "Signer 1", weight: 1 });
+    expect(p1.status).toBe(201);
+    await client.governance.addSigner({ address: addr2, label: "Signer 2", weight: 1 });
+    const pQ = await client.governance.changeQuorum(1);
+    expect(pQ.status).toBe(200);
+    const pGet = await client.governance.getPolicy();
+    expect(pGet.status).toBe(200);
+    expect(pGet.data.signers.length).toBe(2);
+    const pRem = await client.governance.removeSigner(addr2);
+    expect(pRem.status).toBe(200);
+    expect(pRem.data.signers.length).toBe(1);
+  });
+});

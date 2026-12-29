@@ -40,8 +40,10 @@ import {
   unlinkSync,
   writeFileSync,
   statSync,
+  accessSync,
 } from "node:fs";
 import { constants } from "node:fs";
+import { open as openAsync, stat as statAsync, unlink as unlinkAsync } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import type { DomainEvent, Telemetry, ObservabilityEvent } from "@attestia/types";
 import { NOOP_TELEMETRY } from "@attestia/types";
@@ -207,6 +209,24 @@ export class JsonlEventStore implements EventStore {
   private _knownFileSize: number | undefined;
 
   /**
+   * File mtime (ms) as last observed by THIS store instance, used by O(1)
+   * `verifyHeadIntegrity()` to detect out-of-band on-disk modifications.
+   */
+  private _knownFileMtimeMs: number | undefined;
+
+  /** Verified chain-head watermark for O(1) readiness probes. */
+  private _verifiedPosition = 0;
+  private _verifiedHash: string = GENESIS_HASH;
+  private _verifiedChainStarted = false;
+  private _startupIntegrityResult: EventStoreIntegrityResult | null = null;
+
+  /** In-process serialization queue for `appendAsync()` calls. */
+  private _asyncAppendQueue: Promise<void> = Promise.resolve();
+
+  /** Kernel-sleep futex buffer for non-CPU-burning synchronous lock backoff. */
+  private readonly _sleepSignal = new Int32Array(new SharedArrayBuffer(4));
+
+  /**
    * True when the file loaded at construction was non-empty and did not end
    * with `\n` (e.g., a crashed writer left a torn last line without a trailing
    * newline). Before the first append on this instance (under the append lock,
@@ -296,6 +316,7 @@ export class JsonlEventStore implements EventStore {
           : `hash chain verification failed with ${result.errors.length} error(s)`,
       });
       if (!result.valid) {
+        this._startupIntegrityResult = result;
         const first = result.errors[0];
         const detail = first !== undefined
           ? ` First violation at position ${first.position}: ${first.reason}.`
@@ -318,6 +339,10 @@ export class JsonlEventStore implements EventStore {
         });
         throw error;
       }
+      this._startupIntegrityResult = result;
+      this._verifiedPosition = this.globalPosition();
+      this._verifiedHash = this._lastHash;
+      this._verifiedChainStarted = this._lastHash !== GENESIS_HASH;
     }
   }
 
@@ -457,13 +482,31 @@ export class JsonlEventStore implements EventStore {
       // throwing operations, so partial commits are impossible.
       this._nextGlobalPosition = nextGlobalPosition;
       this._lastHash = lastHash;
-      // Advance our file-size baseline to include the bytes we just wrote, so
-      // the NEXT append's external-advance check (A-ES-001) compares against
-      // the post-write size rather than re-flagging our own write.
-      this._knownFileSize = (this._knownFileSize ?? 0) + bytesWritten;
+      // Advance our file-size & mtime baselines to include the bytes we just
+      // wrote, so the NEXT append's external-advance check (A-ES-001) and O(1)
+      // readiness head check observe our own write cleanly.
+      if (typeof bytesWritten === "number") {
+        this._knownFileSize = (this._knownFileSize ?? 0) + bytesWritten;
+      } else {
+        try {
+          this._knownFileSize = statSync(this._filePath).size;
+        } catch {
+          // ignore if test mock intercepted _writeAndSync without touching disk
+        }
+      }
+      try {
+        this._knownFileMtimeMs = statSync(this._filePath).mtimeMs;
+      } catch {
+        // ignore if test mock intercepted _writeAndSync without touching disk
+      }
       for (const stored of storedEvents) {
         stream.push(stored);
         this._globalLog.push(stored);
+      }
+      if (this._startupIntegrityResult === null || this._startupIntegrityResult.valid) {
+        this._verifiedPosition = this._nextGlobalPosition - 1;
+        this._verifiedHash = this._lastHash;
+        this._verifiedChainStarted = true;
       }
 
       // Dispatch to subscribers
@@ -491,6 +534,167 @@ export class JsonlEventStore implements EventStore {
     } finally {
       this._releaseLock();
     }
+  }
+
+  /**
+   * Non-blocking async variant of {@link append}.
+   *
+   * Acquires the cross-process lockfile using async exponential backoff waits
+   * (never blocking the Node.js event loop) and writes + fsyncs via
+   * `node:fs/promises`. Concurrent in-process calls are serialized through an
+   * internal queue so they never contend on the OS lockfile.
+   */
+  appendAsync(
+    streamId: string,
+    events: readonly DomainEvent[],
+    options?: AppendOptions,
+  ): Promise<AppendResult> {
+    const run = async (): Promise<AppendResult> => {
+      const appendStart = Date.now();
+      this._validateStreamId(streamId);
+
+      if (events.length === 0) {
+        throw new EventStoreError(
+          "EMPTY_APPEND",
+          "Cannot append zero events",
+          streamId,
+        );
+      }
+
+      let stream = this._streams.get(streamId);
+      const currentVersion = stream !== undefined ? stream.length : 0;
+
+      const expectedVersion = options?.expectedVersion;
+      if (expectedVersion !== undefined && expectedVersion !== "any") {
+        if (expectedVersion === "no_stream") {
+          if (currentVersion !== 0) {
+            throw new EventStoreError(
+              "CONCURRENCY_CONFLICT",
+              `Stream "${streamId}" already exists (version ${currentVersion}), expected no_stream`,
+              streamId,
+            );
+          }
+        } else {
+          if (currentVersion !== expectedVersion) {
+            throw new EventStoreError(
+              "CONCURRENCY_CONFLICT",
+              `Stream "${streamId}" is at version ${currentVersion}, expected ${expectedVersion}`,
+              streamId,
+            );
+          }
+        }
+      }
+
+      if (stream === undefined) {
+        stream = [];
+        this._streams.set(streamId, stream);
+      }
+
+      await this._acquireLockAsync();
+      try {
+        await this._detectExternalAdvanceUnderLockAsync();
+
+        const fromVersion = currentVersion + 1;
+        const storedEvents: StoredEvent[] = [];
+        const appendedAt = new Date().toISOString();
+        let lines = "";
+
+        let nextGlobalPosition = this._nextGlobalPosition;
+        let lastHash = this._lastHash;
+
+        for (let i = 0; i < events.length; i++) {
+          const event = events[i]!;
+          const version = fromVersion + i;
+          const globalPosition = nextGlobalPosition++;
+
+          const base: StoredEvent = {
+            event: {
+              type: event.type,
+              metadata: event.metadata,
+              payload: event.payload,
+            },
+            streamId,
+            version,
+            globalPosition,
+            appendedAt,
+          };
+
+          const previousHash = lastHash;
+          const hash = computeEventHash(base, previousHash);
+
+          const hashed = Object.assign(base, { hash, previousHash }) as StoredEvent;
+          lastHash = hash;
+
+          storedEvents.push(hashed);
+          lines += JSON.stringify(hashed) + "\n";
+        }
+
+        if (this._needsTrailingNewline) {
+          const repairBytes = await this._writeAndSyncAsync("\n");
+          this._knownFileSize = this._knownFileSize! + repairBytes;
+          this._needsTrailingNewline = false;
+          this._emit({
+            op: "append.repair_newline",
+            level: "warn",
+            outcome: "degraded",
+            attributes: {
+              code: "TORN_TAIL_NEWLINE_REPAIRED",
+              skippedLines: this._loadDiagnostics.skippedLines,
+            },
+            message: `repaired missing trailing newline on ${basename(this._filePath)} before append (crash recovery; skippedLines=${this._loadDiagnostics.skippedLines})`,
+          });
+        }
+
+        const bytesWritten = await this._writeAndSyncAsync(lines);
+
+        this._nextGlobalPosition = nextGlobalPosition;
+        this._lastHash = lastHash;
+        this._knownFileSize = (this._knownFileSize ?? 0) + bytesWritten;
+        try {
+          this._knownFileMtimeMs = (await statAsync(this._filePath)).mtimeMs;
+        } catch {
+          // best-effort mtime capture
+        }
+        for (const stored of storedEvents) {
+          stream.push(stored);
+          this._globalLog.push(stored);
+        }
+        if (this._startupIntegrityResult === null || this._startupIntegrityResult.valid) {
+          this._verifiedPosition = this._nextGlobalPosition - 1;
+          this._verifiedHash = this._lastHash;
+          this._verifiedChainStarted = true;
+        }
+
+        this._dispatch(streamId, storedEvents);
+
+        this._emit({
+          op: "append",
+          level: "info",
+          outcome: "ok",
+          durationMs: Date.now() - appendStart,
+          attributes: {
+            count: events.length,
+            globalPosition: this._nextGlobalPosition - 1,
+          },
+        });
+
+        return {
+          streamId,
+          fromVersion,
+          toVersion: fromVersion + events.length - 1,
+          count: events.length,
+        };
+      } finally {
+        await this._releaseLockAsync();
+      }
+    };
+
+    const resultPromise = this._asyncAppendQueue.then(run, run);
+    this._asyncAppendQueue = resultPromise.then(
+      () => undefined,
+      () => undefined,
+    );
+    return resultPromise;
   }
 
   // ─── Read ───────────────────────────────────────────────────────────
@@ -632,7 +836,173 @@ export class JsonlEventStore implements EventStore {
    * Verify the hash chain integrity of all events in the store.
    */
   verifyIntegrity(): EventStoreIntegrityResult {
-    return verifyHashChain(this._globalLog);
+    const result = verifyHashChain(this._globalLog);
+    this._startupIntegrityResult = result;
+    if (result.valid) {
+      this._verifiedPosition = this.globalPosition();
+      this._verifiedHash = this._lastHash;
+      this._verifiedChainStarted = this._lastHash !== GENESIS_HASH;
+    }
+    return result;
+  }
+
+  /**
+   * O(1) constant-time chain-head integrity and writability check.
+   *
+   * Uses the startup-verified watermark (kept current on every committed
+   * append), checks backing-file metadata (size + mtime) in O(1) to detect
+   * out-of-band disk tampering, and re-hashes only the chain head event.
+   * Full history verification remains available via {@link verifyIntegrity}.
+   */
+  verifyHeadIntegrity(): EventStoreIntegrityResult {
+    // When constructed with verifyOnLoad: false, run one full verification
+    // lazily before trusting the watermark (fail-closed).
+    if (this._startupIntegrityResult === null) {
+      return this.verifyIntegrity();
+    }
+
+    if (!this._startupIntegrityResult.valid) {
+      return this._startupIntegrityResult;
+    }
+
+    // O(1) backing-file / directory check
+    if (this._knownFileSize !== undefined) {
+      let st: { size: number; mtimeMs: number };
+      try {
+        st = statSync(this._filePath);
+      } catch {
+        return {
+          valid: false,
+          lastVerifiedPosition: 0,
+          errors: [
+            {
+              position: this.globalPosition(),
+              reason: `Backing event log "${basename(this._filePath)}" is missing or unreadable`,
+            },
+          ],
+        };
+      }
+
+      if (
+        st.size !== this._knownFileSize ||
+        (this._knownFileMtimeMs !== undefined && st.mtimeMs !== this._knownFileMtimeMs)
+      ) {
+        return {
+          valid: false,
+          lastVerifiedPosition: this._verifiedPosition,
+          errors: [
+            {
+              position: this.globalPosition(),
+              reason: `Backing event log "${basename(this._filePath)}" was modified externally on disk (expected ${this._knownFileSize} bytes, found ${st.size})`,
+            },
+          ],
+        };
+      }
+    } else {
+      try {
+        accessSync(dirname(this._filePath), constants.W_OK);
+      } catch {
+        return {
+          valid: false,
+          lastVerifiedPosition: 0,
+          errors: [
+            {
+              position: 0,
+              reason: `Event log directory for "${basename(this._filePath)}" is not writable`,
+            },
+          ],
+        };
+      }
+    }
+
+    const len = this._globalLog.length;
+    if (len === 0) {
+      return { valid: true, lastVerifiedPosition: 0, errors: [] };
+    }
+
+    const head = this._globalLog[len - 1]! as StoredEvent & {
+      hash?: string;
+      previousHash?: string;
+    };
+
+    if (head.globalPosition !== this._verifiedPosition) {
+      return {
+        valid: false,
+        lastVerifiedPosition: Math.min(head.globalPosition, this._verifiedPosition),
+        errors: [
+          {
+            position: head.globalPosition,
+            reason: `Head position mismatch: expected watermark ${this._verifiedPosition}, got ${head.globalPosition}`,
+          },
+        ],
+      };
+    }
+
+    if (this._verifiedChainStarted) {
+      if (typeof head.hash !== "string" || typeof head.previousHash !== "string") {
+        return {
+          valid: false,
+          lastVerifiedPosition: Math.max(0, head.globalPosition - 1),
+          errors: [
+            {
+              position: head.globalPosition,
+              reason: `Head event at position ${head.globalPosition} is missing hash fields`,
+            },
+          ],
+        };
+      }
+
+      if (head.hash !== this._verifiedHash || head.hash !== this._lastHash) {
+        return {
+          valid: false,
+          lastVerifiedPosition: Math.max(0, head.globalPosition - 1),
+          errors: [
+            {
+              position: head.globalPosition,
+              reason: `Head hash mismatch against verified watermark at position ${head.globalPosition}`,
+            },
+          ],
+        };
+      }
+
+      const expectedPrevHash =
+        len === 1
+          ? GENESIS_HASH
+          : ((this._globalLog[len - 2]! as StoredEvent & { hash?: string }).hash ?? GENESIS_HASH);
+
+      if (head.previousHash !== expectedPrevHash) {
+        return {
+          valid: false,
+          lastVerifiedPosition: Math.max(0, head.globalPosition - 1),
+          errors: [
+            {
+              position: head.globalPosition,
+              reason: `Head previousHash mismatch at position ${head.globalPosition}`,
+            },
+          ],
+        };
+      }
+
+      const recomputed = computeEventHash(head, head.previousHash);
+      if (recomputed !== head.hash) {
+        return {
+          valid: false,
+          lastVerifiedPosition: Math.max(0, head.globalPosition - 1),
+          errors: [
+            {
+              position: head.globalPosition,
+              reason: `Head event hash mismatch at position ${head.globalPosition}`,
+            },
+          ],
+        };
+      }
+    }
+
+    return {
+      valid: true,
+      lastVerifiedPosition: this._verifiedPosition,
+      errors: [],
+    };
   }
 
   // ─── Internal ───────────────────────────────────────────────────────
@@ -685,6 +1055,7 @@ export class JsonlEventStore implements EventStore {
 
     if (!existsSync(this._filePath)) {
       this._knownFileSize = undefined;
+      this._knownFileMtimeMs = undefined;
       this._needsTrailingNewline = false;
       return { eventsLoaded, skippedLines, skips };
     }
@@ -721,10 +1092,16 @@ export class JsonlEventStore implements EventStore {
     }
 
     const content = readFileSync(this._filePath, "utf-8");
-    // Record the byte size we just read so a later append can detect whether
-    // the file advanced underneath us (A-ES-001). Using Buffer.byteLength keeps
-    // this correct for multi-byte UTF-8 content rather than .length (code units).
+    // Record the byte size & mtime we just read so later appends and O(1)
+    // readiness checks detect external disk modifications (A-ES-001). Using
+    // Buffer.byteLength keeps this correct for multi-byte UTF-8 content rather
+    // than .length (code units).
     this._knownFileSize = Buffer.byteLength(content, "utf-8");
+    try {
+      this._knownFileMtimeMs = statSync(this._filePath).mtimeMs;
+    } catch {
+      this._knownFileMtimeMs = undefined;
+    }
     // A non-empty file that does not end with `\n` has an unterminated final
     // line (typically a torn write after a hard crash, or a bare `\r`). Mark it
     // so the first append writes a lone `\n` before appending new events.
@@ -854,7 +1231,7 @@ export class JsonlEventStore implements EventStore {
    */
   private _acquireLock(): void {
     const maxWaitMs = 5_000;
-    const spinMs = 5;
+    let backoffMs = 5;
     const lockStart = Date.now();
     const deadline = lockStart + maxWaitMs;
     let contended = false;
@@ -893,7 +1270,8 @@ export class JsonlEventStore implements EventStore {
           continue;
         }
 
-        if (Date.now() >= deadline) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
           const holderPid = this._readLockPid();
           const pidDetail = holderPid !== undefined ? ` (held by PID ${holderPid})` : "";
           this._emit({
@@ -920,11 +1298,85 @@ export class JsonlEventStore implements EventStore {
             `Failed to acquire lock on ${this._lockPath} within ${maxWaitMs}ms — another process may be writing. ${recovery}`,
           );
         }
-        // Spin-wait (synchronous to match the synchronous append API)
-        const end = Date.now() + spinMs;
-        while (Date.now() < end) {
-          // busy wait
+        // Sleep in kernel via Atomics.wait with capped exponential backoff
+        // (avoids 100% CPU busy-spin while preserving synchronous append()).
+        const waitMs = Math.min(backoffMs, Math.max(1, remaining));
+        Atomics.wait(this._sleepSignal, 0, 0, waitMs);
+        backoffMs = Math.min(backoffMs * 2, 50);
+      }
+    }
+  }
+
+  /**
+   * Non-blocking async lock acquisition with exponential backoff waits so the
+   * Node.js event loop remains responsive while waiting on lock contention.
+   */
+  private async _acquireLockAsync(): Promise<void> {
+    const maxWaitMs = 5_000;
+    let backoffMs = 5;
+    const lockStart = Date.now();
+    const deadline = lockStart + maxWaitMs;
+    let contended = false;
+    let brokeStaleLock = false;
+
+    while (true) {
+      try {
+        const handle = await openAsync(
+          this._lockPath,
+          constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY,
+        );
+        try {
+          await handle.writeFile(String(process.pid), "utf-8");
+        } finally {
+          await handle.close();
         }
+        this._emit({
+          op: "lock.acquire",
+          level: "debug",
+          outcome: "ok",
+          durationMs: Date.now() - lockStart,
+          attributes: { contended, brokeStaleLock },
+        });
+        return;
+      } catch (err: unknown) {
+        if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
+          throw err;
+        }
+        contended = true;
+
+        if (!brokeStaleLock && this._tryBreakStaleLock()) {
+          brokeStaleLock = true;
+          continue;
+        }
+
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          const holderPid = this._readLockPid();
+          const pidDetail = holderPid !== undefined ? ` (held by PID ${holderPid})` : "";
+          this._emit({
+            op: "lock.acquire",
+            level: "error",
+            outcome: "failed",
+            durationMs: Date.now() - lockStart,
+            attributes: {
+              contended,
+              code: "LOCK_TIMEOUT",
+              ...(holderPid !== undefined ? { holderPid } : {}),
+            },
+            message: `lock acquisition timed out after ${maxWaitMs}ms on ${basename(this._lockPath)}${pidDetail}`,
+          });
+          const recovery = holderPid !== undefined
+            ? `The lockfile names PID ${holderPid}. If that process is NOT running, the lock is stale: delete "${this._lockPath}" to recover. (A dead-PID lock is normally broken automatically; a persisting one means the PID is still alive or the file is unreadable.)`
+            : `Could not read a PID from the lockfile. If no writer is running, delete "${this._lockPath}" to recover.`;
+          throw new EventStoreError(
+            "LOCK_TIMEOUT",
+            `Failed to acquire lock on ${this._lockPath} within ${maxWaitMs}ms — another process may be writing. ${recovery}`,
+          );
+        }
+
+        const waitMs = Math.min(backoffMs, Math.max(1, remaining));
+        await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+        backoffMs = Math.min(backoffMs * 2, 50);
       }
     }
   }
@@ -1028,6 +1480,47 @@ export class JsonlEventStore implements EventStore {
     }
   }
 
+  private async _releaseLockAsync(): Promise<void> {
+    try {
+      await unlinkAsync(this._lockPath);
+    } catch {
+      // Lock file already removed — not critical
+    }
+  }
+
+  private async _detectExternalAdvanceUnderLockAsync(): Promise<void> {
+    let currentSize: number | undefined;
+    try {
+      currentSize = (await statAsync(this._filePath)).size;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        if (this._knownFileSize !== undefined) {
+          throw new EventStoreError(
+            "CONCURRENCY_CONFLICT",
+            `Event log "${basename(this._filePath)}" disappeared since this store was opened — another process may have removed or replaced it. Re-open the store to continue.`,
+          );
+        }
+        return;
+      }
+      throw err;
+    }
+
+    const baseline = this._knownFileSize ?? 0;
+    if (currentSize > baseline) {
+      this._emit({
+        op: "append",
+        level: "error",
+        outcome: "failed",
+        attributes: { code: "CONCURRENCY_CONFLICT", baseline, currentSize },
+        message: `external append detected on ${basename(this._filePath)}: file grew from ${baseline} to ${currentSize} bytes since this store loaded`,
+      });
+      throw new EventStoreError(
+        "CONCURRENCY_CONFLICT",
+        `Event log "${basename(this._filePath)}" was modified by another writer since this store was opened (file grew from ${baseline} to ${currentSize} bytes). Refusing to append from a stale chain cursor, which would fork the hash chain. Re-open the store to continue.`,
+      );
+    }
+  }
+
   /**
    * Detect, under the held append lock, whether another writer advanced the
    * on-disk file past the state THIS instance has cached.
@@ -1100,6 +1593,18 @@ export class JsonlEventStore implements EventStore {
       fsyncSync(fd);
     } finally {
       closeSync(fd);
+    }
+    return byteLength;
+  }
+
+  private async _writeAndSyncAsync(data: string): Promise<number> {
+    const byteLength = Buffer.byteLength(data, "utf-8");
+    const handle = await openAsync(this._filePath, "a");
+    try {
+      await handle.writeFile(data, "utf-8");
+      await handle.sync();
+    } finally {
+      await handle.close();
     }
     return byteLength;
   }
