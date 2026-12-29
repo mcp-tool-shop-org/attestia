@@ -97,6 +97,9 @@ const arbChainEvent: fc.Arbitrary<ReconcilableChainEvent> = fc
     timestamp: r.timestamp,
   }));
 
+// Pinned deterministic fast-check seed (A45 / abc169c6)
+const FC_SEED = 424242;
+
 describe("@attestia/reconciler fuzz properties", () => {
   it("produces internally consistent reconciliation summaries for arbitrary inputs", () => {
     fc.assert(
@@ -137,7 +140,7 @@ describe("@attestia/reconciler fuzz properties", () => {
           );
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -191,7 +194,7 @@ describe("@attestia/reconciler fuzz properties", () => {
           expect(report.summary.allReconciled).toBe(true);
         },
       ),
-      { numRuns: 75 },
+      { seed: FC_SEED, numRuns: 75 },
     );
   });
 
@@ -245,7 +248,7 @@ describe("@attestia/reconciler fuzz properties", () => {
           expect(report.summary.discrepancyCountsByCode["AMOUNT_MISMATCH"]).toBeGreaterThanOrEqual(1);
         },
       ),
-      { numRuns: 50 },
+      { seed: FC_SEED, numRuns: 50 },
     );
   });
 });

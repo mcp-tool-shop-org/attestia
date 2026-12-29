@@ -27,6 +27,8 @@ function flipFirstHexChar(hex: string): string {
   return first + hex.slice(1);
 }
 
+const FC_SEED = 424242;
+
 describe("@attestia/proof fuzz properties", () => {
   it("builds valid inclusion proofs for all indices across arbitrary leaf sets", () => {
     fc.assert(
@@ -50,7 +52,7 @@ describe("@attestia/proof fuzz properties", () => {
           expect(MerkleTree.verifyProof(proof!)).toBe(true);
         }
       }),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -71,7 +73,7 @@ describe("@attestia/proof fuzz properties", () => {
           expect(tree.getProof(badIndex)).toBeNull();
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -100,7 +102,7 @@ describe("@attestia/proof fuzz properties", () => {
           }
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -115,7 +117,7 @@ describe("@attestia/proof fuzz properties", () => {
           expect(oddTree.getRoot()).not.toBe(dupTree.getRoot());
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -149,7 +151,7 @@ describe("@attestia/proof fuzz properties", () => {
           ).toBe(false);
         },
       ),
-      { numRuns: 75 },
+      { seed: FC_SEED, numRuns: 75 },
     );
   });
 });

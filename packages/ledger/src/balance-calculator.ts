@@ -43,28 +43,45 @@ interface BalanceAccumulator {
 
 /**
  * Build accumulators from a list of entries.
+ *
+ * Enforces a single consistent `decimals` precision per currency across all
+ * entries (matching {@link assertSameCurrency}) so mixed-precision raw scaled
+ * integers can never be summed silently.
  */
 function buildAccumulators(
   entries: readonly LedgerEntry[],
 ): Map<string, BalanceAccumulator> {
   const accumulators = new Map<string, BalanceAccumulator>();
+  const decimalsByCurrency = new Map<string, number>();
 
   for (const entry of entries) {
-    const key = balanceKey(entry.accountId, entry.money.currency);
+    const { currency, decimals } = entry.money;
+
+    const existingDecimals = decimalsByCurrency.get(currency);
+    if (existingDecimals === undefined) {
+      decimalsByCurrency.set(currency, decimals);
+    } else if (existingDecimals !== decimals) {
+      throw new LedgerError(
+        "CURRENCY_MISMATCH",
+        `Decimal mismatch for currency "${currency}": ${String(existingDecimals)} vs ${String(decimals)}`,
+      );
+    }
+
+    const key = balanceKey(entry.accountId, currency);
     let acc = accumulators.get(key);
 
     if (acc === undefined) {
       acc = {
         accountId: entry.accountId,
-        currency: entry.money.currency,
-        decimals: entry.money.decimals,
+        currency,
+        decimals,
         totalDebits: 0n,
         totalCredits: 0n,
       };
       accumulators.set(key, acc);
     }
 
-    const amount = parseAmount(entry.money.amount, entry.money.decimals);
+    const amount = parseAmount(entry.money.amount, decimals);
 
     if (entry.type === "debit") {
       acc.totalDebits += amount;
@@ -178,6 +195,11 @@ export function computeTrialBalance(
     if (totals === undefined) {
       totals = { debits: 0n, credits: 0n, decimals: acc.decimals };
       currencyTotals.set(acc.currency, totals);
+    } else if (totals.decimals !== acc.decimals) {
+      throw new LedgerError(
+        "CURRENCY_MISMATCH",
+        `Decimal mismatch for currency "${acc.currency}": ${String(totals.decimals)} vs ${String(acc.decimals)}`,
+      );
     }
     totals.debits += debitBalance;
     totals.credits += creditBalance;
@@ -218,13 +240,21 @@ export function computeTrialBalance(
  * @throws LedgerError("UNBALANCED_TRANSACTION") if any currency is unbalanced
  */
 export function assertTrialBalanced(trialBalance: TrialBalance): TrialBalance {
-  const totalsByCurrency = new Map<string, { debits: bigint; credits: bigint }>();
+  const totalsByCurrency = new Map<
+    string,
+    { debits: bigint; credits: bigint; decimals: number }
+  >();
 
   for (const line of trialBalance.lines) {
     let totals = totalsByCurrency.get(line.currency);
     if (totals === undefined) {
-      totals = { debits: 0n, credits: 0n };
+      totals = { debits: 0n, credits: 0n, decimals: line.decimals };
       totalsByCurrency.set(line.currency, totals);
+    } else if (totals.decimals !== line.decimals) {
+      throw new LedgerError(
+        "CURRENCY_MISMATCH",
+        `Decimal mismatch for currency "${line.currency}" in trial balance: ${String(totals.decimals)} vs ${String(line.decimals)}`,
+      );
     }
     totals.debits += parseAmount(line.debitBalance, line.decimals);
     totals.credits += parseAmount(line.creditBalance, line.decimals);

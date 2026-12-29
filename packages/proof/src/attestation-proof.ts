@@ -348,13 +348,59 @@ export interface AttestationCheck {
 }
 
 /**
+ * Options for {@link verifyAttestationProofDetailed} and
+ * {@link verifyAttestationProof}.
+ */
+export interface VerifyAttestationOptions {
+  /** Optional telemetry sink (B-RVP-001). Defaults to a silent no-op sink. */
+  readonly telemetry?: Telemetry;
+  /**
+   * Optional trusted Merkle root to anchor verification against.
+   * When provided, verification fails closed if `pkg.merkleRoot` (or
+   * `pkg.inclusionProof.root`) does not match `expectedRoot`.
+   */
+  readonly expectedRoot?: string;
+}
+
+function isTelemetrySink(value: unknown): value is Telemetry {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "record" in value &&
+    typeof (value as Telemetry).record === "function"
+  );
+}
+
+function resolveVerifyArgs(
+  telemetryOrOptions?: Telemetry | VerifyAttestationOptions | string,
+  expectedRoot?: string,
+): { telemetry: Telemetry; expectedRoot: string | undefined } {
+  if (typeof telemetryOrOptions === "string") {
+    return {
+      telemetry: NOOP_TELEMETRY,
+      expectedRoot: expectedRoot ?? telemetryOrOptions,
+    };
+  }
+  if (telemetryOrOptions === undefined) {
+    return { telemetry: NOOP_TELEMETRY, expectedRoot };
+  }
+  if (isTelemetrySink(telemetryOrOptions)) {
+    return { telemetry: telemetryOrOptions, expectedRoot };
+  }
+  return {
+    telemetry: telemetryOrOptions.telemetry ?? NOOP_TELEMETRY,
+    expectedRoot: expectedRoot ?? telemetryOrOptions.expectedRoot,
+  };
+}
+
+/**
  * The detailed outcome of verifying an attestation proof package: the overall
  * verdict plus the per-check breakdown.
  */
 export interface AttestationVerificationResult {
   /** True iff every check passed. */
   readonly valid: boolean;
-  /** Each of the five checks, in evaluation order. */
+  /** Each check in evaluation order (5 core checks, plus `trusted-root` when `expectedRoot` is supplied). */
   readonly checks: readonly AttestationCheck[];
 }
 
@@ -364,8 +410,9 @@ export interface AttestationVerificationResult {
  * `verifyAttestationProof` collapses verification to a single boolean, which
  * hides WHICH guarantee a bad package violated — unhelpful when this is the
  * most security-critical call in the stack. This variant runs the SAME five
- * checks but reports each one, so an external auditor can see exactly where a
- * package broke:
+ * checks (plus an optional 6th `trusted-root` check when `expectedRoot` is
+ * supplied) and reports each one, so an external auditor can see exactly where
+ * a package broke:
  *
  *  1. `attestation-hash-recompute` — `attestationHash` equals the recomputed
  *     canonical hash of `attestation`.
@@ -377,23 +424,29 @@ export interface AttestationVerificationResult {
  *  4. `root-consistency` — `merkleRoot` equals `inclusionProof.root`.
  *  5. `package-hash-recompute` — `packageHash` equals the recomputed
  *     tamper-evidence hash over all fields.
+ *  6. `trusted-root` (when `expectedRoot` is provided) — `merkleRoot` and
+ *     `inclusionProof.root` match the caller-supplied trusted root. Fails
+ *     closed when `expectedRoot` is provided and mismatches.
  *
- * All five checks are ALWAYS evaluated (no short-circuit), so a failing
+ * All checks are ALWAYS evaluated (no short-circuit), so a failing
  * package reports every check that failed, not just the first.
  *
  * @param pkg - The proof package to verify
- * @param telemetry - Optional sink (B-RVP-001). When provided, one
- *   `"proof.verify"` event is emitted carrying low-cardinality
- *   `{ valid, firstFailedCheck }` attributes — so a forged/failed proof
- *   (a forgery indicator) is alertable at the moment of divergence. Side-channel
- *   only: never changes the result; a throwing sink is swallowed. Defaults to a
- *   silent no-op sink.
+ * @param telemetryOrOptions - Optional telemetry sink (B-RVP-001), options
+ *   object `{ telemetry?, expectedRoot? }`, or trusted `expectedRoot` string.
+ * @param expectedRoot - Optional trusted Merkle root (takes precedence if
+ *   provided alongside a telemetry sink).
  * @returns `{ valid, checks }` — `valid` is true iff all checks pass
  */
 export function verifyAttestationProofDetailed(
   pkg: AttestationProofPackage,
-  telemetry: Telemetry = NOOP_TELEMETRY,
+  telemetryOrOptions: Telemetry | VerifyAttestationOptions | string = NOOP_TELEMETRY,
+  expectedRoot?: string,
 ): AttestationVerificationResult {
+  const { telemetry, expectedRoot: trustedRoot } = resolveVerifyArgs(
+    telemetryOrOptions,
+    expectedRoot,
+  );
   const checks: AttestationCheck[] = [];
 
   // Check 1: Recompute attestation hash.
@@ -467,9 +520,26 @@ export function verifyAttestationProofDetailed(
       : `packageHash mismatch: package claims ${pkg.packageHash}, recomputed ${recomputedPackageHash}`,
   });
 
+  // Check 6 (optional): Trusted root anchoring. When the caller provides an
+  // authoritative expectedRoot, fail closed if the package's merkleRoot (or
+  // inclusionProof.root) does not match it.
+  if (trustedRoot !== undefined) {
+    const trustedRootMatches =
+      trustedRoot.length > 0 &&
+      pkg.merkleRoot === trustedRoot &&
+      pkg.inclusionProof.root === trustedRoot;
+    checks.push({
+      name: "trusted-root",
+      passed: trustedRootMatches,
+      detail: trustedRootMatches
+        ? "package merkleRoot matches the trusted expectedRoot"
+        : `trusted root mismatch: package merkleRoot ${pkg.merkleRoot} (proof root ${pkg.inclusionProof.root}) != expectedRoot ${trustedRoot}`,
+    });
+  }
+
   const valid = checks.every((c) => c.passed);
   // The first failed check is the most useful low-cardinality label — the check
-  // names are a small fixed set (the five named checks). "none" when valid.
+  // names are a small fixed set. "none" when valid.
   const firstFailedCheck = checks.find((c) => !c.passed)?.name ?? "none";
 
   // Observability (B-RVP-001): one structured event per verification. A forged
@@ -483,9 +553,9 @@ export function verifyAttestationProofDetailed(
       outcome: valid ? "ok" : "failed",
       attributes: { valid, firstFailedCheck },
       message: valid
-        ? "attestation proof package verified: all 5 checks passed"
+        ? `attestation proof package verified: all ${checks.length} checks passed`
         : `attestation proof package FAILED at check "${firstFailedCheck}" ` +
-          `(${checks.filter((c) => !c.passed).length}/5 checks failed) — possible forgery or tampering`,
+          `(${checks.filter((c) => !c.passed).length}/${checks.length} checks failed) — possible forgery or tampering`,
     });
   } catch {
     /* a sink must not break verification — see NOOP_TELEMETRY contract */
@@ -501,17 +571,20 @@ export function verifyAttestationProofDetailed(
  * Verify an attestation proof package.
  *
  * Thin boolean wrapper over {@link verifyAttestationProofDetailed} — returns
- * `true` iff all five checks pass. Use {@link verifyAttestationProofDetailed}
+ * `true` iff all checks pass. Use {@link verifyAttestationProofDetailed}
  * when you need to know WHICH check failed.
  *
  * @param pkg - The proof package to verify
- * @param telemetry - Optional sink, forwarded to
- *   {@link verifyAttestationProofDetailed}. Defaults to a silent no-op sink.
+ * @param telemetryOrOptions - Optional telemetry sink, options object, or
+ *   trusted `expectedRoot` string, forwarded to
+ *   {@link verifyAttestationProofDetailed}.
+ * @param expectedRoot - Optional trusted Merkle root.
  * @returns true if all checks pass
  */
 export function verifyAttestationProof(
   pkg: AttestationProofPackage,
-  telemetry: Telemetry = NOOP_TELEMETRY,
+  telemetryOrOptions: Telemetry | VerifyAttestationOptions | string = NOOP_TELEMETRY,
+  expectedRoot?: string,
 ): boolean {
-  return verifyAttestationProofDetailed(pkg, telemetry).valid;
+  return verifyAttestationProofDetailed(pkg, telemetryOrOptions, expectedRoot).valid;
 }

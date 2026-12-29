@@ -132,6 +132,9 @@ function makeBalancedTx(
 // Property: Trial Balance Always Balances
 // =============================================================================
 
+// Pinned deterministic fast-check seed (A45 / abc169c6)
+const FC_SEED = 424242;
+
 describe("property: trial balance always balances", () => {
   it("after any sequence of valid balanced appends, trial balance is balanced", () => {
     fc.assert(
@@ -152,7 +155,23 @@ describe("property: trial balance always balances", () => {
             "2025-01-01T00:00:00Z",
           );
 
-          for (const money of monies) {
+          // Maintain one consistent decimals scale per currency across the ledger
+          const decimalsByCurrency = new Map<string, number>();
+          for (const rawMoney of monies) {
+            const decimals =
+              decimalsByCurrency.get(rawMoney.currency) ?? rawMoney.decimals;
+            decimalsByCurrency.set(rawMoney.currency, decimals);
+            const money: Money =
+              decimals === rawMoney.decimals
+                ? rawMoney
+                : {
+                    amount: formatAmount(
+                      parseAmount(rawMoney.amount, rawMoney.decimals),
+                      decimals,
+                    ),
+                    currency: rawMoney.currency,
+                    decimals,
+                  };
             const entries = makeBalancedTx("cash", "loan", money);
             ledger.append(entries);
           }
@@ -161,7 +180,7 @@ describe("property: trial balance always balances", () => {
           expect(tb.balanced).toBe(true);
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 
@@ -203,7 +222,7 @@ describe("property: trial balance always balances", () => {
           expect(tb.balanced).toBe(true);
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 });
@@ -254,7 +273,7 @@ describe("property: no value from nothing (conservation)", () => {
           expect(totalDebits).toBe(totalCredits);
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 
@@ -301,7 +320,7 @@ describe("property: no value from nothing (conservation)", () => {
           expect(() => ledger.append(entries)).toThrow("unbalanced");
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 });
@@ -368,7 +387,7 @@ describe("property: snapshot → restore → snapshot is idempotent", () => {
           }
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 });
@@ -389,7 +408,7 @@ describe("property: parseAmount ↔ formatAmount roundtrip", () => {
           expect(reparsed).toBe(scaled);
         },
       ),
-      { numRuns: 1000 },
+      { seed: FC_SEED, numRuns: 1000 },
     );
   });
 
@@ -408,11 +427,11 @@ describe("property: parseAmount ↔ formatAmount roundtrip", () => {
                 expect(reparsed).toBe(parsed);
               },
             ),
-            { numRuns: 50 },
+            { seed: FC_SEED + decimals, numRuns: 50 },
           );
         },
       ),
-      { numRuns: 10 },
+      { seed: FC_SEED, numRuns: 10 },
     );
   });
 });
@@ -433,7 +452,7 @@ describe("property: money arithmetic laws", () => {
           expect(ab.amount).toBe(ba.amount);
         },
       ),
-      { numRuns: 500 },
+      { seed: FC_SEED, numRuns: 500 },
     );
   });
 
@@ -449,7 +468,7 @@ describe("property: money arithmetic laws", () => {
           expect(lhs.amount).toBe(rhs.amount);
         },
       ),
-      { numRuns: 500 },
+      { seed: FC_SEED, numRuns: 500 },
     );
   });
 
@@ -463,7 +482,7 @@ describe("property: money arithmetic laws", () => {
           expect(result.amount).toBe(a.amount);
         },
       ),
-      { numRuns: 500 },
+      { seed: FC_SEED, numRuns: 500 },
     );
   });
 
@@ -478,7 +497,7 @@ describe("property: money arithmetic laws", () => {
           expect(diff.amount).toBe(a.amount);
         },
       ),
-      { numRuns: 500 },
+      { seed: FC_SEED, numRuns: 500 },
     );
   });
 
@@ -491,7 +510,7 @@ describe("property: money arithmetic laws", () => {
           expect(isZero(diff)).toBe(true);
         },
       ),
-      { numRuns: 500 },
+      { seed: FC_SEED, numRuns: 500 },
     );
   });
 });
@@ -535,7 +554,7 @@ describe("property: append-only ledger growth", () => {
           }
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 });
@@ -560,7 +579,7 @@ describe("property: invalid decimals fail closed", () => {
           expect(() => formatAmount(100n, badDecimals)).toThrow();
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 });

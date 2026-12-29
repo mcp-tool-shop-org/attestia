@@ -226,6 +226,8 @@ describe("XrplObserver", () => {
             {
               hash: "ABCDEF1234567890",
               ledger_index: 85000100,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
               tx_json: {
                 TransactionType: "Payment",
                 Account: "rSender123",
@@ -255,13 +257,15 @@ describe("XrplObserver", () => {
       expect(events[0]!.decimals).toBe(6);
     });
 
-    it("handles issued token payments", async () => {
+    it("handles issued token payments with exact integer base-unit normalization (A02)", async () => {
       mockRequest.mockResolvedValue({
         result: {
           transactions: [
             {
               hash: "FEDCBA0987654321",
               ledger_index: 85000200,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
               tx_json: {
                 TransactionType: "Payment",
                 Account: "rSender456",
@@ -287,10 +291,10 @@ describe("XrplObserver", () => {
       });
 
       expect(events.length).toBe(1);
-      expect(events[0]!.amount).toBe("100.50");
+      expect(events[0]!.amount).toBe("10050");
       expect(events[0]!.symbol).toBe("USD");
       expect(events[0]!.token).toBe("USD:rIssuer123");
-      expect(events[0]!.decimals).toBe(15);
+      expect(events[0]!.decimals).toBe(2);
     });
 
     it("filters by direction", async () => {
@@ -300,6 +304,8 @@ describe("XrplObserver", () => {
             {
               hash: "TX1",
               ledger_index: 100,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
               tx_json: {
                 TransactionType: "Payment",
                 Account: "rOther",
@@ -310,6 +316,8 @@ describe("XrplObserver", () => {
             {
               hash: "TX2",
               ledger_index: 101,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
               tx_json: {
                 TransactionType: "Payment",
                 Account: "rMyAddress",
@@ -348,6 +356,8 @@ describe("XrplObserver", () => {
             {
               hash: "TX1",
               ledger_index: 100,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
               tx_json: {
                 TransactionType: "OfferCreate",
                 Account: "rMyAddress",
@@ -395,6 +405,7 @@ describe("XrplObserver", () => {
             {
               hash: "PARTIAL_XRP",
               ledger_index: 85000300,
+              validated: true,
               tx_json: {
                 TransactionType: "Payment",
                 Account: "rSender123",
@@ -404,6 +415,7 @@ describe("XrplObserver", () => {
                 date: 790000000,
               },
               meta: {
+                TransactionResult: "tesSUCCESS",
                 delivered_amount: "1", // actually delivered: 1 drop
               },
             },
@@ -433,6 +445,7 @@ describe("XrplObserver", () => {
             {
               hash: "PARTIAL_IOU",
               ledger_index: 85000400,
+              validated: true,
               tx_json: {
                 TransactionType: "Payment",
                 Account: "rSender456",
@@ -446,6 +459,7 @@ describe("XrplObserver", () => {
                 date: 790000100,
               },
               meta: {
+                TransactionResult: "tesSUCCESS",
                 delivered_amount: {
                   value: "0.01",
                   currency: "USD",
@@ -466,10 +480,10 @@ describe("XrplObserver", () => {
       });
 
       expect(events.length).toBe(1);
-      expect(events[0]!.amount).toBe("0.01");
+      expect(events[0]!.amount).toBe("1");
       expect(events[0]!.symbol).toBe("USD");
       expect(events[0]!.token).toBe("USD:rIssuer123");
-      expect(events[0]!.decimals).toBe(15);
+      expect(events[0]!.decimals).toBe(2);
     });
 
     it("falls back to deprecated meta.DeliveredAmount for partial payments", async () => {
@@ -479,6 +493,7 @@ describe("XrplObserver", () => {
             {
               hash: "PARTIAL_DEPRECATED",
               ledger_index: 85000500,
+              validated: true,
               tx_json: {
                 TransactionType: "Payment",
                 Account: "rSender123",
@@ -488,6 +503,7 @@ describe("XrplObserver", () => {
                 date: 790000000,
               },
               meta: {
+                TransactionResult: "tesSUCCESS",
                 DeliveredAmount: "5", // deprecated field name
               },
             },
@@ -514,6 +530,7 @@ describe("XrplObserver", () => {
             {
               hash: "PARTIAL_UNAVAILABLE",
               ledger_index: 85000600,
+              validated: true,
               tx_json: {
                 TransactionType: "Payment",
                 Account: "rSender123",
@@ -523,6 +540,7 @@ describe("XrplObserver", () => {
                 date: 790000000,
               },
               meta: {
+                TransactionResult: "tesSUCCESS",
                 delivered_amount: "unavailable",
               },
             },
@@ -542,6 +560,75 @@ describe("XrplObserver", () => {
       ).rejects.toMatchObject({ code: "MALFORMED_RESPONSE" });
     });
 
+    it("fails closed when a partial payment is missing delivered_amount metadata (A24)", async () => {
+      mockRequest.mockResolvedValue({
+        result: {
+          transactions: [
+            {
+              hash: "PARTIAL_NO_DELIVERED",
+              ledger_index: 85000650,
+              validated: true,
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rSender123",
+                Destination: "rN7n3473SaZBCG4dFL83w7p1W9cgZw6XtR",
+                DeliverMax: "10000",
+                Flags: 0x00020000,
+                date: 790000000,
+              },
+              meta: {
+                TransactionResult: "tesSUCCESS",
+                // delivered_amount intentionally omitted
+              },
+            },
+          ],
+        },
+      });
+
+      const observer = new XrplObserver(createConfig());
+      await observer.connect();
+
+      await expect(
+        observer.getTransfers({
+          address: "rN7n3473SaZBCG4dFL83w7p1W9cgZw6XtR",
+          direction: "incoming",
+        }),
+      ).rejects.toMatchObject({ code: "MALFORMED_RESPONSE" });
+    });
+
+    it("fails closed when a partial payment has null delivered_amount (A24)", async () => {
+      mockRequest.mockResolvedValue({
+        result: {
+          transactions: [
+            {
+              ledger_index: 85000651,
+              validated: true,
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rSender123",
+                Destination: "rN7n3473SaZBCG4dFL83w7p1W9cgZw6XtR",
+                Amount: "10000",
+                Flags: 0x00020000,
+              },
+              meta: {
+                TransactionResult: "tesSUCCESS",
+                delivered_amount: null,
+              },
+            },
+          ],
+        },
+      });
+
+      const observer = new XrplObserver(createConfig());
+      await observer.connect();
+
+      await expect(
+        observer.getTransfers({
+          address: "rN7n3473SaZBCG4dFL83w7p1W9cgZw6XtR",
+        }),
+      ).rejects.toMatchObject({ code: "MALFORMED_RESPONSE" });
+    });
+
     it("uses DeliverMax for a non-partial payment (full delivery)", async () => {
       // No tfPartialPayment flag → Amount/DeliverMax IS the delivered amount.
       mockRequest.mockResolvedValue({
@@ -550,6 +637,7 @@ describe("XrplObserver", () => {
             {
               hash: "FULL_XRP",
               ledger_index: 85000700,
+              validated: true,
               tx_json: {
                 TransactionType: "Payment",
                 Account: "rSender123",
@@ -559,6 +647,7 @@ describe("XrplObserver", () => {
                 date: 790000000,
               },
               meta: {
+                TransactionResult: "tesSUCCESS",
                 delivered_amount: "10000000",
               },
             },
@@ -576,6 +665,230 @@ describe("XrplObserver", () => {
 
       expect(events.length).toBe(1);
       expect(events[0]!.amount).toBe("10000000");
+    });
+
+    it("filters out unvalidated and non-tesSUCCESS transactions (A02)", async () => {
+      mockRequest.mockResolvedValue({
+        result: {
+          transactions: [
+            {
+              hash: "UNVALIDATED_TX",
+              ledger_index: 85000800,
+              validated: false,
+              meta: { TransactionResult: "tesSUCCESS" },
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rSender",
+                Destination: "rDest",
+                DeliverMax: "1000000",
+              },
+            },
+            {
+              hash: "FAILED_TEC_TX",
+              ledger_index: 85000801,
+              validated: true,
+              meta: { TransactionResult: "tecPATH_DRY" },
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rSender",
+                Destination: "rDest",
+                DeliverMax: "2000000",
+              },
+            },
+            {
+              hash: "BINARY_META_TX",
+              ledger_index: 85000802,
+              validated: true,
+              meta: "00AABBCC",
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rSender",
+                Destination: "rDest",
+                DeliverMax: "3000000",
+              },
+            },
+            {
+              hash: "VALID_TX",
+              ledger_index: 85000803,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rSender",
+                Destination: "rDest",
+                Amount: "4000000", // tests legacy Amount fallback
+              },
+            },
+          ],
+        },
+      });
+
+      const observer = new XrplObserver(createConfig());
+      await observer.connect();
+
+      const events = await observer.getTransfers({ address: "rDest" });
+      expect(events).toHaveLength(1);
+      expect(events[0]!.txHash).toBe("VALID_TX");
+      expect(events[0]!.amount).toBe("4000000");
+    });
+
+    it("normalizes scientific-notation and integer XRPL IOUs and filters by token currency (A02)", async () => {
+      mockRequest.mockResolvedValue({
+        result: {
+          transactions: [
+            {
+              hash: "SCI_NEG_EXP",
+              ledger_index: 10,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rA",
+                Destination: "rB",
+                DeliverMax: { value: "1.5e-4", currency: "USD", issuer: "rIss" },
+              },
+            },
+            {
+              hash: "SCI_POS_EXP",
+              ledger_index: 11,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rA",
+                Destination: "rB",
+                DeliverMax: { value: "1.5E+6", currency: "USD", issuer: "rIss" },
+              },
+            },
+            {
+              hash: "ZERO_IOU",
+              ledger_index: 12,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rA",
+                Destination: "rB",
+                DeliverMax: { value: "-0.00", currency: "USD", issuer: "rIss" },
+              },
+            },
+            {
+              hash: "OTHER_CURR",
+              ledger_index: 13,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rA",
+                Destination: "rB",
+                DeliverMax: { value: "42", currency: "EUR", issuer: "rIss" },
+              },
+            },
+            {
+              hash: "NO_AMOUNT",
+              ledger_index: 14,
+              validated: true,
+              meta: { TransactionResult: "tesSUCCESS" },
+              tx_json: {
+                TransactionType: "Payment",
+                Account: "rA",
+                Destination: "rB",
+              },
+            },
+          ],
+        },
+      });
+
+      const observer = new XrplObserver(createConfig());
+      await observer.connect();
+
+      const events = await observer.getTransfers({ address: "rB", token: "USD" });
+      expect(events).toHaveLength(3);
+      expect(events[0]!.amount).toBe("15");
+      expect(events[0]!.decimals).toBe(5);
+      expect(events[1]!.amount).toBe("1500000");
+      expect(events[1]!.decimals).toBe(0);
+      expect(events[2]!.amount).toBe("0");
+      expect(events[2]!.decimals).toBe(2);
+    });
+
+    it("rejects malformed XRPL IOU amount strings fail-closed (A02 / A24)", async () => {
+      const badValues = ["", "NaN", "1.2.3", "1e2E3", "1eabc", "1e99999", "."];
+      const observer = new XrplObserver(createConfig());
+      await observer.connect();
+
+      for (const bad of badValues) {
+        mockRequest.mockResolvedValueOnce({
+          result: {
+            transactions: [
+              {
+                hash: "BAD_IOU",
+                ledger_index: 99,
+                validated: true,
+                meta: { TransactionResult: "tesSUCCESS" },
+                tx_json: {
+                  TransactionType: "Payment",
+                  Account: "rA",
+                  Destination: "rB",
+                  DeliverMax: { value: bad, currency: "USD", issuer: "rIss" },
+                },
+              },
+            ],
+          },
+        });
+
+        await expect(observer.getTransfers({ address: "rB" })).rejects.toMatchObject({
+          code: "MALFORMED_RESPONSE",
+        });
+      }
+    });
+  });
+
+  describe("edge branches & telemetry safety (A24)", () => {
+    it("disconnect is a safe no-op when not connected", async () => {
+      const observer = new XrplObserver(createConfig());
+      await expect(observer.disconnect()).resolves.toBeUndefined();
+      expect(mockDisconnect).not.toHaveBeenCalled();
+    });
+
+    it("handles numeric account_data.Balance, explicit atBlock, and missing ledger_index", async () => {
+      mockRequest.mockResolvedValue({
+        result: {
+          account_data: { Balance: 123456 },
+        },
+      });
+
+      const observer = new XrplObserver(createConfig());
+      await observer.connect();
+
+      const bal = await observer.getBalance({ address: "rAddr", atBlock: 500 });
+      expect(bal.balance).toBe("123456");
+      expect(bal.atBlock).toBe(0);
+      expect(mockRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ ledger_index: 500 }),
+      );
+    });
+
+    it("swallows throwing telemetry sinks during RPC failure and retry", async () => {
+      const throwingTelemetry = {
+        record: () => {
+          throw new Error("telemetry exploded");
+        },
+      };
+      mockRequest
+        .mockRejectedValueOnce(new Error("socket hang up"))
+        .mockRejectedValueOnce(new Error("permanent rpc failure"));
+
+      const observer = new XrplObserver({
+        ...createConfig(),
+        telemetry: throwingTelemetry,
+        retry: { maxRetries: 1, delayMs: 0 },
+      });
+      await observer.connect();
+
+      await expect(observer.getBalance({ address: "rAddr" })).rejects.toMatchObject({
+        code: "RPC_ERROR",
+      });
     });
   });
 });

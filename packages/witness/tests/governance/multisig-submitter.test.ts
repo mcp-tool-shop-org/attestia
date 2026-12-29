@@ -146,8 +146,12 @@ describe("MultiSigSubmitter", () => {
     }));
     mockSubmitAndWait.mockResolvedValue({
       result: {
+        validated: true,
         hash: "0xMultiSigTxHash",
-        meta: { ledger_index: 42 },
+        TransactionType: "Payment",
+        Account: MASTER_ACCOUNT,
+        Destination: MASTER_ACCOUNT,
+        meta: { TransactionResult: "tesSUCCESS", ledger_index: 42 },
         ledger_index: 42,
       },
     });
@@ -349,6 +353,169 @@ describe("MultiSigSubmitter", () => {
 
       const tx = mockAutofill.mock.calls[0]![0];
       expect(tx.Fee).toBeUndefined();
+    });
+  });
+
+  describe("fail-closed branches & resilience coverage (A07 / A24)", () => {
+    it("disconnect is a safe no-op when not connected", async () => {
+      const submitter = new MultiSigSubmitter(makeConfig(2));
+      await expect(submitter.disconnect()).resolves.toBeUndefined();
+      expect(mockDisconnect).not.toHaveBeenCalled();
+    });
+
+    it("rejects signer blob whose decoded Account mismatches prepared Account", async () => {
+      const xrpl = await import("xrpl");
+      vi.mocked(xrpl.decode).mockReturnValueOnce({
+        Account: "rTamperedAccount",
+        Destination: MASTER_ACCOUNT,
+        TransactionType: "Payment",
+      } as never);
+
+      const submitter = new MultiSigSubmitter(makeConfig(2));
+      const store = makeGovernanceStore(2, 2);
+      await submitter.connect();
+
+      await expect(
+        submitter.submit(makePayload(), store.getCurrentPolicy()),
+      ).rejects.toThrow(/signed a transaction for account rTamperedAccount/);
+    });
+
+    it("rejects invalid/undecodable signer transaction blob", async () => {
+      const xrpl = await import("xrpl");
+      vi.mocked(xrpl.decode).mockImplementationOnce(() => {
+        throw new Error("corrupt binary encoding");
+      });
+
+      const submitter = new MultiSigSubmitter(makeConfig(2));
+      const store = makeGovernanceStore(2, 2);
+      await submitter.connect();
+
+      await expect(
+        submitter.submit(makePayload(), store.getCurrentPolicy()),
+      ).rejects.toThrow(/produced an invalid transaction blob/);
+    });
+
+    it("fails closed on non-tesSUCCESS or unvalidated submitAndWait receipt", async () => {
+      const submitter = new MultiSigSubmitter({
+        ...makeConfig(2),
+        retry: { maxAttempts: 3, baseDelayMs: 1, maxDelayMs: 2, jitterMs: 0 },
+      });
+      const store = makeGovernanceStore(2, 2);
+      await submitter.connect();
+
+      mockSubmitAndWait.mockResolvedValueOnce({
+        result: {
+          validated: true,
+          hash: "0xFailedHash",
+          TransactionType: "Payment",
+          Account: MASTER_ACCOUNT,
+          Destination: MASTER_ACCOUNT,
+          meta: { TransactionResult: "tecUNFUNDED_PAYMENT", ledger_index: 42 },
+          ledger_index: 42,
+        },
+      });
+
+      await expect(
+        submitter.submit(makePayload(), store.getCurrentPolicy()),
+      ).rejects.toThrow(/tecUNFUNDED_PAYMENT/);
+      // Permanent receipt validation error must not retry
+      expect(mockSubmitAndWait).toHaveBeenCalledTimes(1);
+    });
+
+    it("reconnects on mid-submit drop and emits connection_lost telemetry", async () => {
+      const events: { op: string; attributes?: Record<string, unknown> }[] = [];
+      const submitter = new MultiSigSubmitter({
+        ...makeConfig(2),
+        telemetry: { record: (e) => { events.push(e); } },
+        retry: { maxAttempts: 2, baseDelayMs: 1, maxDelayMs: 2, jitterMs: 0 },
+      });
+      const store = makeGovernanceStore(2, 2);
+      await submitter.connect();
+
+      mockIsConnected.mockReturnValueOnce(false).mockReturnValue(true);
+
+      const record = await submitter.submit(makePayload(), store.getCurrentPolicy());
+      expect(record.ledgerIndex).toBe(42);
+      expect(
+        events.some(
+          (e) =>
+            e.op === "submit.connection_lost" &&
+            e.attributes?.reconnected === true,
+        ),
+      ).toBe(true);
+    });
+
+    it("fails with actionable error when mid-submit reconnect fails", async () => {
+      const events: { op: string; attributes?: Record<string, unknown> }[] = [];
+      const submitter = new MultiSigSubmitter({
+        ...makeConfig(2),
+        telemetry: { record: (e) => { events.push(e); } },
+        retry: { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 2, jitterMs: 0 },
+      });
+      const store = makeGovernanceStore(2, 2);
+      await submitter.connect();
+
+      mockIsConnected.mockReturnValue(false);
+      mockConnect.mockRejectedValueOnce(new Error("ws unreachable"));
+
+      await expect(
+        submitter.submit(makePayload(), store.getCurrentPolicy()),
+      ).rejects.toThrow(/connect\(\) to recover/);
+      expect(
+        events.some(
+          (e) =>
+            e.op === "submit.connection_lost" &&
+            e.attributes?.reconnected === false,
+        ),
+      ).toBe(true);
+
+      mockIsConnected.mockReturnValue(true);
+    });
+
+    it("times out a hung submitAndWait, emits submit.timeout, and retries cleanly", async () => {
+      const events: { op: string }[] = [];
+      const submitter = new MultiSigSubmitter({
+        ...makeConfig(2),
+        telemetry: { record: (e) => { events.push(e); } },
+        submitTimeoutMs: 15,
+        retry: { maxAttempts: 2, baseDelayMs: 1, maxDelayMs: 2, jitterMs: 0 },
+      });
+      const store = makeGovernanceStore(2, 2);
+      await submitter.connect();
+
+      mockSubmitAndWait
+        .mockImplementationOnce(() => new Promise(() => {}))
+        .mockResolvedValueOnce({
+          result: {
+            validated: true,
+            TransactionType: "Payment",
+            Account: MASTER_ACCOUNT,
+            Destination: MASTER_ACCOUNT,
+            meta: { TransactionResult: "tesSUCCESS" },
+            ledger_index: 99,
+          },
+        });
+
+      const record = await submitter.submit(makePayload(), store.getCurrentPolicy());
+      expect(record.ledgerIndex).toBe(99);
+      expect(record.txHash).toBe("combined_onchain_hash");
+      expect(events.some((e) => e.op === "submit.timeout")).toBe(true);
+      expect(events.some((e) => e.op === "submit.retry")).toBe(true);
+    });
+
+    it("wraps non-Error rejections into WitnessSubmitError", async () => {
+      const submitter = new MultiSigSubmitter({
+        ...makeConfig(2),
+        retry: { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 2, jitterMs: 0 },
+      });
+      const store = makeGovernanceStore(2, 2);
+      await submitter.connect();
+
+      mockSubmitAndWait.mockRejectedValueOnce("raw-string-error");
+
+      await expect(
+        submitter.submit(makePayload(), store.getCurrentPolicy()),
+      ).rejects.toThrow(/raw-string-error/);
     });
   });
 });

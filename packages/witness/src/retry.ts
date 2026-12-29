@@ -10,6 +10,8 @@
  * where jitter = random(0, jitterMs)
  */
 
+import { XrplReceiptValidationError } from "./types.js";
+
 /**
  * Configuration for retry behavior.
  */
@@ -202,6 +204,7 @@ export async function withRetry<T>(
  * Returns false for permanent errors that will never succeed.
  */
 export function isRetryableXrplError(err: unknown): boolean {
+  if (err instanceof XrplReceiptValidationError) return false;
   if (!(err instanceof Error)) return true;
 
   const msg = err.message.toLowerCase();

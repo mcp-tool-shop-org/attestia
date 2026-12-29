@@ -50,6 +50,129 @@ import { withRetry } from "../retry.js";
  */
 const TF_PARTIAL_PAYMENT = 0x00020000;
 
+/** Upper bound on absolute scientific exponent for XRPL IOU normalization. */
+const MAX_IOU_ABS_EXPONENT = 1000;
+
+/**
+ * Normalize an XRPL issued-token (IOU) decimal or scientific-notation string
+ * into an exact integer base-unit string with matching non-negative `decimals`.
+ *
+ * Uses strictly linear-time string parsing (no floating-point arithmetic and
+ * no polynomial regexes) so emitted transfer amounts are always valid integer
+ * strings compatible with `@attestia/reconciler`.
+ */
+function normalizeXrplIouValue(
+  rawValue: string,
+  chainId: string,
+): { amount: string; decimals: number } {
+  const trimmed = rawValue.trim();
+  if (trimmed.length === 0) {
+    throw new ObserverError({
+      code: "MALFORMED_RESPONSE",
+      chainId,
+      message: "XrplObserver.getTransfers: empty XRPL IOU amount string",
+      hint: "Ensure the XRPL node returns a valid decimal or scientific-notation IOU value.",
+    });
+  }
+
+  let idx = 0;
+  let negative = false;
+  const firstChar = trimmed[0];
+  if (firstChar === "-" || firstChar === "+") {
+    negative = firstChar === "-";
+    idx = 1;
+  }
+
+  const body = trimmed.slice(idx);
+  const eLower = body.indexOf("e");
+  const eUpper = body.indexOf("E");
+  let expIdx = -1;
+  if (eLower !== -1 && eUpper !== -1) {
+    throw new ObserverError({
+      code: "MALFORMED_RESPONSE",
+      chainId,
+      message: `XrplObserver.getTransfers: malformed XRPL IOU amount "${rawValue}"`,
+      hint: "Ensure the XRPL node returns a valid decimal or scientific-notation IOU value.",
+    });
+  } else if (eLower !== -1) {
+    expIdx = eLower;
+  } else if (eUpper !== -1) {
+    expIdx = eUpper;
+  }
+
+  const mantissa = expIdx === -1 ? body : body.slice(0, expIdx);
+  const expStr = expIdx === -1 ? "" : body.slice(expIdx + 1);
+
+  let exponent = 0;
+  if (expIdx !== -1) {
+    if (!/^[+-]?\d+$/.test(expStr)) {
+      throw new ObserverError({
+        code: "MALFORMED_RESPONSE",
+        chainId,
+        message: `XrplObserver.getTransfers: malformed XRPL IOU exponent in "${rawValue}"`,
+        hint: "Ensure the XRPL node returns a valid decimal or scientific-notation IOU value.",
+      });
+    }
+    exponent = Number(expStr);
+    if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > MAX_IOU_ABS_EXPONENT) {
+      throw new ObserverError({
+        code: "MALFORMED_RESPONSE",
+        chainId,
+        message: `XrplObserver.getTransfers: XRPL IOU exponent out of bounds in "${rawValue}"`,
+        hint: "XRPL issued currency exponents must stay within safe bounds.",
+      });
+    }
+  }
+
+  const dotIdx = mantissa.indexOf(".");
+  if (dotIdx !== -1 && mantissa.indexOf(".", dotIdx + 1) !== -1) {
+    throw new ObserverError({
+      code: "MALFORMED_RESPONSE",
+      chainId,
+      message: `XrplObserver.getTransfers: malformed XRPL IOU mantissa "${rawValue}"`,
+      hint: "Ensure the XRPL node returns a valid decimal or scientific-notation IOU value.",
+    });
+  }
+
+  const intPart = dotIdx === -1 ? mantissa : mantissa.slice(0, dotIdx);
+  const fracPart = dotIdx === -1 ? "" : mantissa.slice(dotIdx + 1);
+
+  if (
+    (intPart.length === 0 && fracPart.length === 0) ||
+    (intPart.length > 0 && !/^\d+$/.test(intPart)) ||
+    (fracPart.length > 0 && !/^\d+$/.test(fracPart))
+  ) {
+    throw new ObserverError({
+      code: "MALFORMED_RESPONSE",
+      chainId,
+      message: `XrplObserver.getTransfers: malformed XRPL IOU amount "${rawValue}"`,
+      hint: "Ensure the XRPL node returns a valid decimal or scientific-notation IOU value.",
+    });
+  }
+
+  const rawDigits = intPart + fracPart;
+  const netScale = fracPart.length - exponent;
+
+  let scaledDigits: string;
+  let decimals: number;
+  if (netScale >= 0) {
+    scaledDigits = rawDigits;
+    decimals = netScale;
+  } else {
+    scaledDigits = rawDigits + "0".repeat(-netScale);
+    decimals = 0;
+  }
+
+  const magnitude = BigInt(scaledDigits);
+  if (magnitude === 0n) {
+    return { amount: "0", decimals };
+  }
+  return {
+    amount: negative ? `-${magnitude.toString()}` : magnitude.toString(),
+    decimals,
+  };
+}
+
 // =============================================================================
 // XRPL Observer
 // =============================================================================
@@ -220,6 +343,18 @@ export class XrplObserver implements ChainObserver {
     const now = new Date().toISOString();
 
     for (const txEntry of response.result.transactions) {
+      // Fail closed: only validated transactions with tesSUCCESS represent
+      // settled balance transfers. Unvalidated or failed payments (e.g.
+      // tecPATH_DRY, tecUNFUNDED_PAYMENT) must never emit TransferEvents.
+      if (txEntry.validated !== true) continue;
+
+      const rawMeta = (txEntry as { meta?: unknown }).meta;
+      const meta =
+        rawMeta && typeof rawMeta === "object"
+          ? (rawMeta as Record<string, unknown>)
+          : undefined;
+      if (!meta || meta.TransactionResult !== "tesSUCCESS") continue;
+
       const tx = txEntry.tx_json;
       if (!tx || tx.TransactionType !== "Payment") continue;
 
@@ -250,17 +385,8 @@ export class XrplObserver implements ChainObserver {
       let deliveredAmount: unknown = tx.DeliverMax ?? (tx as Record<string, unknown>).Amount;
 
       if (isPartialPayment) {
-        // `delivered_amount` (and the deprecated `DeliveredAmount`) are reported
-        // on the transaction metadata object but are not in xrpl.js's typed
-        // metadata shape, so read through `unknown`. `meta` may also be a string
-        // when account_tx is requested in binary mode — guard for the object form.
-        const rawMeta = (txEntry as { meta?: unknown }).meta;
-        const meta =
-          rawMeta && typeof rawMeta === "object"
-            ? (rawMeta as Record<string, unknown>)
-            : undefined;
         const metaDelivered =
-          meta?.delivered_amount ?? meta?.DeliveredAmount;
+          meta.delivered_amount ?? meta.DeliveredAmount;
 
         // The ledger reports `"unavailable"` when the delivered amount cannot be
         // determined (e.g. pre-2014 partial payments). We MUST fail closed here —
@@ -307,19 +433,23 @@ export class XrplObserver implements ChainObserver {
         typeof deliveredAmount === "object" &&
         "value" in deliveredAmount
       ) {
-        // Issued token
+        // Issued token — normalize decimal/scientific value to exact integer
+        // base-unit string with matching decimals so reconciler BigInt matching
+        // succeeds without precision loss.
         const issued = deliveredAmount as {
           value: string;
           currency: string;
           issuer: string;
         };
-        amount = issued.value;
-        symbol = issued.currency;
-        decimals = 15;
-        token = `${issued.currency}:${issued.issuer}`;
 
         // Currency filter
         if (query.token && issued.currency !== query.token) continue;
+
+        const normalized = normalizeXrplIouValue(String(issued.value), this.chainId);
+        amount = normalized.amount;
+        symbol = issued.currency;
+        decimals = normalized.decimals;
+        token = `${issued.currency}:${issued.issuer}`;
       } else {
         continue;
       }

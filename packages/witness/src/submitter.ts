@@ -21,7 +21,12 @@ import { Client as XrplClient, Wallet } from "xrpl";
 import type { Payment } from "xrpl";
 import { encodeMemo } from "./memo-encoder.js";
 import type { AttestationPayload, WitnessConfig, WitnessRecord, XrplMemo } from "./types.js";
-import { WitnessSubmitError, resolveSecret } from "./types.js";
+import {
+  WitnessSubmitError,
+  XrplReceiptValidationError,
+  resolveSecret,
+  validateXrplTxReceipt,
+} from "./types.js";
 import {
   withRetry,
   withTimeout,
@@ -201,12 +206,12 @@ export class XrplSubmitter {
         command: "tx",
         transaction: txHash,
       });
-      const result = response.result as unknown as Record<string, unknown>;
-      if (result.validated === true) {
-        const ledgerIndex = typeof result.ledger_index === "number"
-          ? result.ledger_index
-          : 0;
-        return { ledgerIndex };
+      const receipt = validateXrplTxReceipt(response.result, {
+        expectedAccount: this.config.account,
+        expectedTxHash: txHash,
+      });
+      if (receipt.valid) {
+        return { ledgerIndex: receipt.ledgerIndex };
       }
       return null;
     } catch {
@@ -322,17 +327,23 @@ export class XrplSubmitter {
       throw err;
     }
 
-    const meta = result.result.meta;
-    const ledgerIndex = typeof meta === "object" && meta !== null && "ledger_index" in meta
-      ? (meta as Record<string, unknown>).ledger_index as number
-      : result.result.ledger_index ?? 0;
+    const receipt = validateXrplTxReceipt(result.result, {
+      expectedAccount: this.config.account,
+      expectedTxHash: txHash,
+    });
+    if (!receipt.valid) {
+      throw new XrplReceiptValidationError(
+        receipt.discrepancies,
+        receipt.transactionResult,
+      );
+    }
 
     return {
       id: `witness:${payload.hash.slice(0, 16)}`,
       payload,
       chainId: this.config.chainId,
       txHash,
-      ledgerIndex,
+      ledgerIndex: receipt.ledgerIndex,
       witnessedAt: new Date().toISOString(),
       witnessAccount: this.config.account,
     };

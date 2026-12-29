@@ -74,13 +74,25 @@ function makePayload() {
   );
 }
 
+function validReceipt(ledgerIndex: number, account = "rTestAccount", hash = "TXHASH_ABC123") {
+  return {
+    validated: true,
+    hash,
+    ledger_index: ledgerIndex,
+    TransactionType: "Payment",
+    Account: account,
+    Destination: account,
+    meta: { TransactionResult: "tesSUCCESS", ledger_index: ledgerIndex },
+  };
+}
+
 function injectHappyClient(submitter: XrplSubmitter) {
   const mockClient = {
     connect: vi.fn().mockResolvedValue(undefined),
     disconnect: vi.fn().mockResolvedValue(undefined),
     isConnected: vi.fn().mockReturnValue(true),
     autofill: vi.fn().mockImplementation((tx: unknown) => tx),
-    submitAndWait: vi.fn().mockResolvedValue({ result: { meta: { ledger_index: 999 } } }),
+    submitAndWait: vi.fn().mockResolvedValue({ result: validReceipt(999) }),
     request: vi.fn().mockRejectedValue(new Error("txnNotFound")),
   };
   const mockWallet = {
@@ -135,7 +147,7 @@ describe("XrplSubmitter telemetry (D3-B-001)", () => {
     // says "not found" so the retry path actually re-submits (not idempotent hit).
     mockClient.submitAndWait
       .mockRejectedValueOnce(new Error("temporary network blip"))
-      .mockResolvedValueOnce({ result: { meta: { ledger_index: 1000 } } });
+      .mockResolvedValueOnce({ result: validReceipt(1000) });
 
     await submitter.submit(makePayload());
 
@@ -161,7 +173,7 @@ describe("XrplSubmitter telemetry (D3-B-001)", () => {
     mockClient.request.mockImplementation(async () => {
       checks += 1;
       if (checks === 1) throw new Error("txnNotFound"); // pre-submit: not found
-      return { result: { validated: true, ledger_index: 888 } }; // recovered
+      return { result: validReceipt(888) }; // recovered
     });
 
     const record = await submitter.submit(makePayload());
@@ -245,7 +257,9 @@ describe("MultiSigSubmitter telemetry (D3-B-001)", () => {
     });
 
     // The pre-submit existence check finds the tx already validated (idempotent hit).
-    mockClient.request.mockResolvedValue({ result: { validated: true, ledger_index: 4242 } });
+    mockClient.request.mockResolvedValue({
+      result: validReceipt(4242, "rMaster", "MS_TXHASH"),
+    });
 
     const record = await submitter.submit(makePayload(), {} as never);
 

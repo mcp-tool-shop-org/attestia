@@ -160,36 +160,36 @@ function makeAttestation(): AttestationRecord {
 // Tests
 // =============================================================================
 
-let client: XrplClient;
-let wallet: Wallet;
-let available = false;
+// Resolve rippled availability at top-level module load BEFORE Vitest
+// collects tests so describe.skipIf(!available) executes all 7 tests when
+// rippled is reachable and skips cleanly when offline (A44 / 17c704c5).
+const available = await isRippledAvailable();
 
-beforeAll(async () => {
-  available = await isRippledAvailable();
-  if (!available) return;
+describe.skipIf(!available)("XRPL Standalone Integration", () => {
+  let client: XrplClient;
+  let wallet: Wallet;
 
-  client = new XrplClient(RIPPLED_WS, { timeout: 10_000 });
-  await client.connect();
-  wallet = Wallet.fromSeed(GENESIS_SEED);
+  beforeAll(async () => {
+    client = new XrplClient(RIPPLED_WS, { timeout: 10_000 });
+    await client.connect();
+    wallet = Wallet.fromSeed(GENESIS_SEED);
 
-  // Advance a couple of ledgers to get past the initial state
-  await advanceLedger(client);
-  await advanceLedger(client);
-});
+    // Advance a couple of ledgers to get past the initial state
+    await advanceLedger(client);
+    await advanceLedger(client);
+  });
 
-afterAll(async () => {
-  if (client?.isConnected()) {
-    await client.disconnect();
-  }
-});
-
-describe("XRPL Standalone Integration", () => {
-  it.skipIf(!available)("connects to standalone rippled", async () => {
+  afterAll(async () => {
+    if (client?.isConnected()) {
+      await client.disconnect();
+    }
+  });
+  it("connects to standalone rippled", async () => {
     const info = await client.request({ command: "server_info" });
     expect(info.result.info.build_version).toBeTruthy();
   });
 
-  it.skipIf(!available)("genesis account has XRP", async () => {
+  it("genesis account has XRP", async () => {
     const info = await client.request({
       command: "account_info",
       account: GENESIS_ACCOUNT,
@@ -198,7 +198,7 @@ describe("XRPL Standalone Integration", () => {
     expect(BigInt(balance)).toBeGreaterThan(0n);
   });
 
-  it.skipIf(!available)("submits attestation memo and reads it back", async () => {
+  it("submits attestation memo and reads it back", async () => {
     const payload = buildReconciliationPayload(makeReport(), makeAttestation());
     const memo = encodeMemo(payload);
 
@@ -256,7 +256,7 @@ describe("XRPL Standalone Integration", () => {
     expect(verifyPayloadHash(decoded)).toBe(true);
   });
 
-  it.skipIf(!available)("memo type is correctly set on-chain", async () => {
+  it("memo type is correctly set on-chain", async () => {
     const payload = buildRegistrumPayload("state-integ-1", 0, "registrar-test");
     const memo = encodeMemo(payload);
 
@@ -293,7 +293,7 @@ describe("XRPL Standalone Integration", () => {
     expect(onChainMemoType).toBe(MEMO_TYPE);
   });
 
-  it.skipIf(!available)("detects tampered payload hash on verification", async () => {
+  it("detects tampered payload hash on verification", async () => {
     const payload = buildReconciliationPayload(makeReport(), makeAttestation());
 
     // Tamper with the hash before we would normally verify
@@ -308,7 +308,7 @@ describe("XRPL Standalone Integration", () => {
     expect(verifyPayloadHash(payload)).toBe(true);
   });
 
-  it.skipIf(!available)("multiple attestations produce distinct tx hashes", async () => {
+  it("multiple attestations produce distinct tx hashes", async () => {
     const payload1 = buildReconciliationPayload(makeReport(), makeAttestation());
     const payload2 = buildRegistrumPayload("state-integ-2", 1, "registrar-test-2");
 
@@ -356,7 +356,7 @@ describe("XRPL Standalone Integration", () => {
     }
   });
 
-  it.skipIf(!available)("full witness round-trip: build → submit → fetch → verify", async () => {
+  it("full witness round-trip: build → submit → fetch → verify", async () => {
     const report = makeReport();
     const attestation = makeAttestation();
     const payload = buildReconciliationPayload(report, attestation);

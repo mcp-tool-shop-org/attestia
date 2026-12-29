@@ -37,4 +37,5 @@ export type {
   PackageFailureReason,
   PackageAttestationResult,
   StoredEventLeafInput,
+  VerifyAttestationOptions,
 } from "./attestation-proof.js";

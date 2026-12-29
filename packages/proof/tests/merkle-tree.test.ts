@@ -491,3 +491,78 @@ describe("MerkleTree.verifyProof hash validation (H10)", () => {
     expect(MerkleTree.verifyProof(proof)).toBe(true);
   });
 });
+
+// =============================================================================
+// A05 / A38: Strict leafIndex + direction positional binding & O(log N) levels
+// =============================================================================
+
+describe("MerkleTree.verifyProof strict leafIndex & direction checks (A05)", () => {
+  it("accepts every leaf proof across all tree sizes 1..32 (including odd promotion)", () => {
+    for (let n = 1; n <= 32; n++) {
+      const leaves = makeLeaves(n);
+      const tree = MerkleTree.build(leaves);
+      for (let i = 0; i < n; i++) {
+        const proof = tree.getProof(i);
+        expect(proof).not.toBeNull();
+        expect(MerkleTree.verifyProof(proof!)).toBe(true);
+      }
+    }
+  });
+
+  it("rejects negative, NaN, Infinity, and non-integer leafIndex", () => {
+    const tree = MerkleTree.build(makeLeaves(4));
+    const proof = tree.getProof(0)!;
+
+    for (const badIndex of [-1, -100, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(MerkleTree.verifyProof({ ...proof, leafIndex: badIndex })).toBe(false);
+    }
+  });
+
+  it("rejects unknown sibling direction strings (does not default to right)", () => {
+    const tree = MerkleTree.build(makeLeaves(4));
+    const proof = tree.getProof(0)!;
+
+    const badSiblings = proof.siblings.map((s, idx) =>
+      idx === 0 ? { ...s, direction: "up" as unknown as "left" | "right" } : s,
+    );
+    expect(MerkleTree.verifyProof({ ...proof, siblings: badSiblings })).toBe(false);
+  });
+
+  it("rejects forged leafIndex that contradicts sibling path directions", () => {
+    const tree = MerkleTree.build(makeLeaves(8));
+
+    // Leaf 0 has path ["right", "right", "right"] — claiming any other index fails
+    const proof0 = tree.getProof(0)!;
+    expect(MerkleTree.verifyProof({ ...proof0, leafIndex: 1 })).toBe(false);
+    expect(MerkleTree.verifyProof({ ...proof0, leafIndex: 2 })).toBe(false);
+    expect(MerkleTree.verifyProof({ ...proof0, leafIndex: 7 })).toBe(false);
+    expect(MerkleTree.verifyProof({ ...proof0, leafIndex: 8 })).toBe(false);
+
+    // Leaf 5 has path ["left", "right", "left"] — claiming index 0, 1, 4, or 7 fails
+    const proof5 = tree.getProof(5)!;
+    expect(MerkleTree.verifyProof({ ...proof5, leafIndex: 0 })).toBe(false);
+    expect(MerkleTree.verifyProof({ ...proof5, leafIndex: 1 })).toBe(false);
+    expect(MerkleTree.verifyProof({ ...proof5, leafIndex: 4 })).toBe(false);
+    expect(MerkleTree.verifyProof({ ...proof5, leafIndex: 7 })).toBe(false);
+
+    // Single-leaf proof (empty siblings) rejects non-zero leafIndex
+    const singleTree = MerkleTree.build(makeLeaves(1));
+    const singleProof = singleTree.getProof(0)!;
+    expect(MerkleTree.verifyProof({ ...singleProof, leafIndex: 1 })).toBe(false);
+    expect(MerkleTree.verifyProof({ ...singleProof, leafIndex: 2 })).toBe(false);
+  });
+
+  it("retains precomputed levels so repeated getProof calls stay deterministic and fast (A38)", () => {
+    const leaves = makeLeaves(257);
+    const tree = MerkleTree.build(leaves);
+    const p1 = tree.getProof(128)!;
+    const p2 = tree.getProof(128)!;
+    expect(p1).toEqual(p2);
+    expect(MerkleTree.verifyProof(p1)).toBe(true);
+    // Promoted last leaf (index 256) in 257-leaf tree
+    const lastProof = tree.getProof(256)!;
+    expect(lastProof.siblings).toHaveLength(1);
+    expect(lastProof.siblings[0]!.direction).toBe("left");
+    expect(MerkleTree.verifyProof(lastProof)).toBe(true);
+  });
+});

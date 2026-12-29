@@ -26,18 +26,25 @@ import type {
 // =============================================================================
 
 /**
- * Check whether enough verifier reports have been submitted
+ * Check whether enough DISTINCT verifiers have submitted reports
  * for consensus to be meaningful.
  *
+ * Counts unique `verifierId` values (matching {@link aggregateVerifierReports})
+ * so a single actor submitting duplicate reports cannot forge quorum.
+ *
  * @param reports - All submitted verifier reports
- * @param minimumVerifiers - Minimum number of verifiers required
- * @returns true if the minimum threshold is met
+ * @param minimumVerifiers - Minimum number of distinct verifiers required
+ * @returns true if the minimum distinct-verifier threshold is met
  */
 export function isConsensusReached(
   reports: readonly VerifierReport[],
   minimumVerifiers: number,
 ): boolean {
-  return reports.length >= minimumVerifiers;
+  const distinctVerifiers = new Set<string>();
+  for (const r of reports) {
+    distinctVerifiers.add(r.verifierId);
+  }
+  return distinctVerifiers.size >= minimumVerifiers;
 }
 
 /**

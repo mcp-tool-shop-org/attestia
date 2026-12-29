@@ -613,16 +613,34 @@ describe("Multi-Sig Security Hardening", () => {
       expect(ordered[2]!.address).toBe("rZ");
     });
 
-    it("ordering is deterministic for 100 random permutations", () => {
+    it("ordering is deterministic for 100 seeded permutations (A45)", () => {
       const addrs = ["rAlpha", "rBeta", "rGamma", "rDelta", "rEpsilon"];
       const signatures = addrs.map((a) => makeSignature(a));
+
+      // Deterministic PRNG (mulberry32) + unbiased Fisher-Yates shuffle
+      let state = 0x5eed1234;
+      const nextUint32 = (): number => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return (t ^ (t >>> 14)) >>> 0;
+      };
+      const seededShuffle = <T,>(items: readonly T[]): T[] => {
+        const copy = [...items];
+        for (let j = copy.length - 1; j > 0; j--) {
+          const k = nextUint32() % (j + 1);
+          const tmp = copy[j]!;
+          copy[j] = copy[k]!;
+          copy[k] = tmp;
+        }
+        return copy;
+      };
 
       // Regardless of input order, output should always be the same
       const reference = JSON.stringify(orderSignatures(signatures));
 
       for (let i = 0; i < 100; i++) {
-        // Shuffle
-        const shuffled = [...signatures].sort(() => Math.random() - 0.5);
+        const shuffled = seededShuffle(signatures);
         const result = JSON.stringify(orderSignatures(shuffled));
         expect(result).toBe(reference);
       }

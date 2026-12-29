@@ -8,7 +8,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { generateSeed, deriveKeypair, deriveAddress } from "ripple-keypairs";
 import { XrplVerifier } from "../src/verifier.js";
+import { validateXrplTxReceipt } from "../src/types.js";
 import { encodeMemo } from "../src/memo-encoder.js";
 import {
   buildReconciliationPayload,
@@ -83,6 +85,23 @@ function buildMemoArray(memo: XrplMemo) {
   return [{ Memo: { MemoType: memo.MemoType, MemoData: memo.MemoData, MemoFormat: memo.MemoFormat } }];
 }
 
+function makeValidTxResult(
+  memos: readonly { Memo: XrplMemo }[],
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    validated: true,
+    hash: "ABC123",
+    ledger_index: 42,
+    TransactionType: "Payment",
+    Account: "rTestAccount",
+    Destination: "rTestAccount",
+    meta: { TransactionResult: "tesSUCCESS", ledger_index: 42 },
+    Memos: memos,
+    ...overrides,
+  };
+}
+
 // =============================================================================
 // Mock XRPL client
 // =============================================================================
@@ -122,7 +141,7 @@ describe("XrplVerifier (mocked)", () => {
       const memo = encodeMemo(payload);
 
       injectMockClient(verifier, () => ({
-        result: { Memos: buildMemoArray(memo) },
+        result: makeValidTxResult(buildMemoArray(memo)),
       }));
 
       const result = await verifier.verify(record);
@@ -132,12 +151,37 @@ describe("XrplVerifier (mocked)", () => {
       expect(result.onChainHash).toBe(payload.hash);
     });
 
+    it("returns verified=true for xrpl v4 tx_json nested response shape", async () => {
+      const payload = makePayload();
+      const record = makeRecord(payload);
+      const memo = encodeMemo(payload);
+
+      injectMockClient(verifier, () => ({
+        result: {
+          validated: true,
+          hash: "ABC123",
+          ledger_index: 42,
+          meta: { TransactionResult: "tesSUCCESS" },
+          tx_json: {
+            TransactionType: "Payment",
+            Account: "rTestAccount",
+            Destination: "rTestAccount",
+            Memos: buildMemoArray(memo),
+          },
+        },
+      }));
+
+      const result = await verifier.verify(record);
+      expect(result.verified).toBe(true);
+      expect(result.discrepancies).toHaveLength(0);
+    });
+
     it("returns verified=false when transaction has no memos", async () => {
       const payload = makePayload();
       const record = makeRecord(payload);
 
       injectMockClient(verifier, () => ({
-        result: { Memos: [] },
+        result: makeValidTxResult([]),
       }));
 
       const result = await verifier.verify(record);
@@ -155,7 +199,7 @@ describe("XrplVerifier (mocked)", () => {
         MemoData: Buffer.from("{}").toString("hex"),
       };
       injectMockClient(verifier, () => ({
-        result: { Memos: [{ Memo: otherMemo }] },
+        result: makeValidTxResult([{ Memo: otherMemo }]),
       }));
 
       const result = await verifier.verify(record);
@@ -173,7 +217,7 @@ describe("XrplVerifier (mocked)", () => {
       const memo = encodeMemo(payload);
 
       injectMockClient(verifier, () => ({
-        result: { Memos: buildMemoArray(memo) },
+        result: makeValidTxResult(buildMemoArray(memo)),
       }));
 
       const result = await verifier.verify(record);
@@ -192,7 +236,7 @@ describe("XrplVerifier (mocked)", () => {
       const memo = encodeMemo(tampered);
 
       injectMockClient(verifier, () => ({
-        result: { Memos: buildMemoArray(memo) },
+        result: makeValidTxResult(buildMemoArray(memo)),
       }));
 
       const result = await verifier.verify(record);
@@ -218,13 +262,104 @@ describe("XrplVerifier (mocked)", () => {
     });
   });
 
+  describe("verify() fail-closed XRPL receipt checks (A07 / 5e43db5a)", () => {
+    it("rejects unvalidated transactions", async () => {
+      const payload = makePayload();
+      const record = makeRecord(payload);
+      const memo = encodeMemo(payload);
+
+      injectMockClient(verifier, () => ({
+        result: makeValidTxResult(buildMemoArray(memo), { validated: false }),
+      }));
+
+      const result = await verifier.verify(record);
+      expect(result.verified).toBe(false);
+      expect(result.discrepancies.some((d) => d.includes("not validated"))).toBe(true);
+    });
+
+    it("rejects failed transactions (TransactionResult !== tesSUCCESS)", async () => {
+      const payload = makePayload();
+      const record = makeRecord(payload);
+      const memo = encodeMemo(payload);
+
+      injectMockClient(verifier, () => ({
+        result: makeValidTxResult(buildMemoArray(memo), {
+          meta: { TransactionResult: "tecUNFUNDED_PAYMENT" },
+        }),
+      }));
+
+      const result = await verifier.verify(record);
+      expect(result.verified).toBe(false);
+      expect(result.discrepancies.some((d) => d.includes("tecUNFUNDED_PAYMENT"))).toBe(true);
+    });
+
+    it("rejects third-party account or non-self-send destination", async () => {
+      const payload = makePayload();
+      const record = makeRecord(payload);
+      const memo = encodeMemo(payload);
+
+      injectMockClient(verifier, () => ({
+        result: makeValidTxResult(buildMemoArray(memo), {
+          Account: "rAttackerAccount",
+          Destination: "rOtherAccount",
+        }),
+      }));
+
+      const result = await verifier.verify(record);
+      expect(result.verified).toBe(false);
+      expect(result.discrepancies.some((d) => d.includes("Witness account mismatch"))).toBe(true);
+      expect(result.discrepancies.some((d) => d.includes("Witness destination mismatch"))).toBe(true);
+    });
+
+    it("rejects ledger index mismatch and non-Payment transaction types", async () => {
+      const payload = makePayload();
+      const record = makeRecord(payload);
+      const memo = encodeMemo(payload);
+
+      injectMockClient(verifier, () => ({
+        result: makeValidTxResult(buildMemoArray(memo), {
+          ledger_index: 99999,
+          TransactionType: "AccountSet",
+        }),
+      }));
+
+      const result = await verifier.verify(record);
+      expect(result.verified).toBe(false);
+      expect(result.discrepancies.some((d) => d.includes("Ledger index mismatch"))).toBe(true);
+      expect(result.discrepancies.some((d) => d.includes("Unexpected TransactionType"))).toBe(true);
+    });
+
+    it("rejects on-chain Signers entries with invalid SigningPubKey", async () => {
+      const payload = makePayload();
+      const record = makeRecord(payload);
+      const memo = encodeMemo(payload);
+
+      injectMockClient(verifier, () => ({
+        result: makeValidTxResult(buildMemoArray(memo), {
+          Signers: [
+            {
+              Signer: {
+                Account: "rTestAccount",
+                SigningPubKey: "NOT_A_VALID_PUBKEY",
+              },
+            },
+          ],
+        }),
+      }));
+
+      const result = await verifier.verify(record);
+      expect(result.verified).toBe(false);
+      expect(result.discrepancies.some((d) => d.includes("SigningPubKey"))).toBe(true);
+    });
+  });
+
   describe("fetchPayload()", () => {
     it("returns decoded payload for valid attestia memo", async () => {
       const payload = makePayload();
       const memo = encodeMemo(payload);
 
       injectMockClient(verifier, () => ({
-        result: { Memos: buildMemoArray(memo) },
+        result: makeValidTxResult(buildMemoArray(memo)),
       }));
 
       const result = await verifier.fetchPayload("TXHASH123");
@@ -234,9 +369,26 @@ describe("XrplVerifier (mocked)", () => {
       expect(result!.source.kind).toBe("reconciliation");
     });
 
+    it("returns null for unvalidated or failed transactions (A07)", async () => {
+      const payload = makePayload();
+      const memo = encodeMemo(payload);
+
+      injectMockClient(verifier, () => ({
+        result: makeValidTxResult(buildMemoArray(memo), { validated: false }),
+      }));
+      expect(await verifier.fetchPayload("TXHASH123")).toBeNull();
+
+      injectMockClient(verifier, () => ({
+        result: makeValidTxResult(buildMemoArray(memo), {
+          meta: { TransactionResult: "tecPATH_DRY" },
+        }),
+      }));
+      expect(await verifier.fetchPayload("TXHASH123")).toBeNull();
+    });
+
     it("returns null when transaction has no memos", async () => {
       injectMockClient(verifier, () => ({
-        result: {},
+        result: makeValidTxResult([]),
       }));
 
       const result = await verifier.fetchPayload("TXHASH123");
@@ -249,7 +401,7 @@ describe("XrplVerifier (mocked)", () => {
         MemoData: Buffer.from("{}").toString("hex"),
       };
       injectMockClient(verifier, () => ({
-        result: { Memos: [{ Memo: otherMemo }] },
+        result: makeValidTxResult([{ Memo: otherMemo }]),
       }));
 
       const result = await verifier.fetchPayload("TXHASH123");
@@ -261,6 +413,98 @@ describe("XrplVerifier (mocked)", () => {
     it("disconnect is safe when not connected", async () => {
       // Should not throw
       await verifier.disconnect();
+    });
+  });
+
+  describe("validateXrplTxReceipt edge cases (A07 / A24)", () => {
+    function makeKey() {
+      const kp = deriveKeypair(generateSeed());
+      return { address: deriveAddress(kp.publicKey), publicKey: kp.publicKey };
+    }
+
+    it("rejects null/non-object receipts, missing meta, and txHash mismatches", () => {
+      expect(validateXrplTxReceipt(null, { expectedAccount: "rAcc" }).valid).toBe(false);
+
+      const noMeta = validateXrplTxReceipt(
+        {
+          validated: true,
+          ledger_index: 10,
+          hash: "WRONG_HASH",
+          TransactionType: "Payment",
+          Account: "rAcc",
+          Destination: "rAcc",
+        },
+        { expectedAccount: "rAcc", expectedTxHash: "EXPECTED_HASH" },
+      );
+      expect(noMeta.valid).toBe(false);
+      expect(noMeta.discrepancies.some((d) => d.includes("metadata is missing"))).toBe(true);
+      expect(noMeta.discrepancies.some((d) => d.includes("Transaction hash mismatch"))).toBe(true);
+    });
+
+    it("validates on-chain Signers pubkey binding and expectedSigners allowlist", () => {
+      const k1 = makeKey();
+      const k2 = makeKey();
+
+      const base = {
+        validated: true,
+        ledger_index: 100,
+        TransactionType: "Payment",
+        Account: "rMaster",
+        Destination: "rMaster",
+        meta: { TransactionResult: "tesSUCCESS" },
+      };
+
+      // Valid signer entry matching expectedSigners
+      const ok = validateXrplTxReceipt(
+        {
+          ...base,
+          Signers: [{ Signer: { Account: k1.address, SigningPubKey: k1.publicKey } }],
+        },
+        { expectedAccount: "rMaster", expectedSigners: [k1.address, k2.address] },
+      );
+      expect(ok.valid).toBe(true);
+
+      // Mismatched SigningPubKey (k2's key claimed under k1's address)
+      const mismatch = validateXrplTxReceipt(
+        {
+          ...base,
+          Signers: [{ Signer: { Account: k1.address, SigningPubKey: k2.publicKey } }],
+        },
+        { expectedAccount: "rMaster", expectedSigners: [k1.address] },
+      );
+      expect(mismatch.valid).toBe(false);
+      expect(mismatch.discrepancies.some((d) => d.includes("public key mismatch"))).toBe(true);
+
+      // Unauthorized signer not in expectedSigners
+      const unauth = validateXrplTxReceipt(
+        {
+          ...base,
+          Signers: [{ Signer: { Account: k2.address, SigningPubKey: k2.publicKey } }],
+        },
+        { expectedAccount: "rMaster", expectedSigners: [k1.address] },
+      );
+      expect(unauth.valid).toBe(false);
+      expect(unauth.discrepancies.some((d) => d.includes("Unauthorized on-chain signer"))).toBe(true);
+
+      // Malformed Signers shapes & absent Signers when expected
+      expect(
+        validateXrplTxReceipt(
+          { ...base, Signers: "not-an-array" },
+          { expectedAccount: "rMaster" },
+        ).valid,
+      ).toBe(false);
+      expect(
+        validateXrplTxReceipt(
+          { ...base, Signers: [{ Signer: {} }] },
+          { expectedAccount: "rMaster" },
+        ).valid,
+      ).toBe(false);
+      expect(
+        validateXrplTxReceipt(base, {
+          expectedAccount: "rMaster",
+          expectedSigners: [k1.address],
+        }).valid,
+      ).toBe(false);
     });
   });
 });

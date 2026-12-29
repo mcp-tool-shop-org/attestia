@@ -68,6 +68,7 @@ export class Ledger {
   private readonly _entries: LedgerEntry[] = [];
   private readonly _entryIds: Set<string> = new Set();
   private readonly _transactions: LedgerTransaction[] = [];
+  private readonly _currencyDecimals: Map<string, number> = new Map();
 
   /** Injected telemetry sink (defaults to a no-op; never throws). */
   private readonly _telemetry: Telemetry;
@@ -208,6 +209,9 @@ export class Ledger {
     for (const entry of entries) {
       this._entries.push(entry);
       this._entryIds.add(entry.id);
+      if (!this._currencyDecimals.has(entry.money.currency)) {
+        this._currencyDecimals.set(entry.money.currency, entry.money.decimals);
+      }
     }
 
     const transaction: LedgerTransaction = {
@@ -234,21 +238,40 @@ export class Ledger {
   }
 
   /**
-   * Assert that debits equal credits within a set of entries, per currency.
+   * Assert that debits equal credits within a set of entries, per currency,
+   * and that every currency uses a single consistent `decimals` precision
+   * both within the transaction and across the ledger's history.
    */
   private _assertBalanced(entries: readonly LedgerEntry[]): void {
-    // Group by currency
-    const currencyTotals = new Map<string, { debits: bigint; credits: bigint }>();
+    // Group by currency while enforcing consistent decimals per currency
+    const currencyTotals = new Map<
+      string,
+      { debits: bigint; credits: bigint; decimals: number }
+    >();
 
     for (const entry of entries) {
-      const currency = entry.money.currency;
-      let totals = currencyTotals.get(currency);
-      if (totals === undefined) {
-        totals = { debits: 0n, credits: 0n };
-        currencyTotals.set(currency, totals);
+      const { currency, decimals } = entry.money;
+
+      const recordedDecimals = this._currencyDecimals.get(currency);
+      if (recordedDecimals !== undefined && recordedDecimals !== decimals) {
+        throw new LedgerError(
+          "CURRENCY_MISMATCH",
+          `Decimal mismatch for currency "${currency}": ledger uses ${String(recordedDecimals)}, got ${String(decimals)}`,
+        );
       }
 
-      const amount = parseAmount(entry.money.amount, entry.money.decimals);
+      let totals = currencyTotals.get(currency);
+      if (totals === undefined) {
+        totals = { debits: 0n, credits: 0n, decimals };
+        currencyTotals.set(currency, totals);
+      } else if (totals.decimals !== decimals) {
+        throw new LedgerError(
+          "CURRENCY_MISMATCH",
+          `Decimal mismatch for currency "${currency}": ${String(totals.decimals)} vs ${String(decimals)}`,
+        );
+      }
+
+      const amount = parseAmount(entry.money.amount, decimals);
 
       if (entry.type === "debit") {
         totals.debits += amount;
