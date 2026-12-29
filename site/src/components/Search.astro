@@ -1,0 +1,25 @@
+---
+// Copyright (c) 2026 MCP Tool Shop
+// SPDX-License-Identifier: MIT
+import Default from '@astrojs/starlight/components/Search.astro';
+---
+
+<Default><slot /></Default>
+
+<script is:inline>
+  (() => {
+    const openBtn = document.querySelector('site-search button[data-open-modal]');
+    if (!openBtn) return;
+    const labelSpan = openBtn.querySelector('span');
+    if (labelSpan) {
+      labelSpan.removeAttribute('aria-hidden');
+      labelSpan.classList.remove('sl-hidden', 'md:sl-block');
+      labelSpan.classList.add('attestia-search-label');
+      openBtn.removeAttribute('aria-label');
+    }
+    const shortcut = openBtn.querySelector('kbd');
+    if (shortcut) {
+      shortcut.setAttribute('aria-hidden', 'true');
+    }
+  })();
+</script>
