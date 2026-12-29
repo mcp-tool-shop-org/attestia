@@ -46,6 +46,7 @@ interface GlobalStateHash {
   readonly subsystems: {
     readonly ledger: string;
     readonly registrum: string;
+    readonly chains?: Record<string, string>;
   };
 }
 ```
@@ -54,15 +55,17 @@ interface GlobalStateHash {
 - `computedAt`: ISO 8601 timestamp of when the hash was computed. This is metadata only — it MUST NOT affect the hash value.
 - `subsystems.ledger`: SHA-256 hex digest of the ledger snapshot.
 - `subsystems.registrum`: SHA-256 hex digest of the registrum snapshot.
+- `subsystems.chains`: OPTIONAL. Per-chain observer hashes keyed by chain ID (omitted when no chain hashes are provided).
 
 ### 3.2 Subsystems
 
-The current specification defines two subsystems:
+The specification defines two required subsystems and one optional multi-chain map:
 
 | Subsystem | Source | Description |
 |-----------|--------|-------------|
 | `ledger` | `LedgerSnapshot` | All accounts, entries, and balances |
 | `registrum` | `RegistrarSnapshotV1` | All structural states and lineage |
+| `chains` (optional) | `Record<string, string>` | Per-chain observer state hashes (included only when non-empty) |
 
 Future RFCs MAY add additional subsystems. The composition algorithm in Section 4.2 MUST accommodate new subsystems by including them in the canonical key ordering.
 
@@ -141,16 +144,23 @@ registrumHash = sha256(canonicalize(registrumSnapshot))
 
 ### 4.2 Global Hash Composition
 
-1. Construct a JSON object with subsystem names as keys and their hashes as values:
+1. Construct a JSON object with subsystem names as keys and their hashes as values (including `chains` only when non-empty):
    ```json
    { "ledger": "<ledgerHash>", "registrum": "<registrumHash>" }
+   ```
+   or, with chain observer hashes:
+   ```json
+   { "chains": { "evm:1": "<chainHash>" }, "ledger": "<ledgerHash>", "registrum": "<registrumHash>" }
    ```
 
 2. Canonicalize this object using RFC 8785. Since RFC 8785 sorts keys lexicographically, the key order is deterministic regardless of insertion order.
 
 3. Compute SHA-256 of the canonical string:
    ```
+   // Without chains:
    globalHash = sha256(canonicalize({ ledger: ledgerHash, registrum: registrumHash }))
+   // With non-empty chains:
+   globalHash = sha256(canonicalize({ ledger: ledgerHash, registrum: registrumHash, chains: chainHashes }))
    ```
 
 ### 4.3 Adding New Subsystems

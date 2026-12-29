@@ -47,4 +47,93 @@ const ogDescription = config.description;
       {s.kind === 'api' && <ApiList apis={s.apis} />}
     </Section>
   ))}
+
+  <script is:inline>
+    (() => {
+      // Hide decorative brand initial badge when paired with the visible brand name.
+      const brandLink = document.querySelector('header > a');
+      if (brandLink) {
+        const spans = brandLink.querySelectorAll(':scope > span');
+        if (spans.length >= 2) {
+          spans[0].setAttribute('aria-hidden', 'true');
+        }
+      }
+
+      // Close mobile navigation <details> menu on Escape, link activation, or outside click.
+      const mobileMenu = document.querySelector('header details');
+      if (mobileMenu) {
+        const summary = mobileMenu.querySelector('summary');
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && mobileMenu.open) {
+            mobileMenu.open = false;
+            summary?.focus();
+          }
+        });
+        document.addEventListener('click', (event) => {
+          if (!mobileMenu.open) return;
+          const target = event.target;
+          if (!(target instanceof Node)) return;
+          if (!mobileMenu.contains(target)) {
+            mobileMenu.open = false;
+            return;
+          }
+          if (target instanceof Element && target.closest('a[href]')) {
+            mobileMenu.open = false;
+          }
+        });
+      }
+
+      // Ensure overflowing code blocks and table wrappers are keyboard-scrollable (WCAG 2.2 SC 2.1.1).
+      const getLabel = (el, fallback) => {
+        const cardHeading = el.closest('div')?.querySelector('h3')?.textContent?.trim();
+        if (cardHeading) return `${cardHeading} ${fallback}`;
+        const sectionHeading = el.closest('section')?.querySelector('h2')?.textContent?.trim();
+        if (sectionHeading) return `${sectionHeading} ${fallback}`;
+        return fallback;
+      };
+
+      const regions = [
+        ...Array.from(document.querySelectorAll('main pre')).map((el) => ({
+          el,
+          label: getLabel(el, 'code block'),
+        })),
+        ...Array.from(document.querySelectorAll('main table'))
+          .map((table) => table.parentElement)
+          .filter((el) => el instanceof HTMLElement)
+          .map((el) => ({
+            el,
+            label: getLabel(el, 'data table'),
+          })),
+      ];
+
+      const syncRegion = ({ el, label }) => {
+        const overflows = el.scrollWidth > el.clientWidth + 1;
+        if (overflows) {
+          el.setAttribute('tabindex', '0');
+          el.setAttribute('role', 'region');
+          if (!el.getAttribute('aria-label')) {
+            el.setAttribute('aria-label', label);
+          }
+        } else if (document.activeElement !== el) {
+          el.removeAttribute('tabindex');
+          el.removeAttribute('role');
+          el.removeAttribute('aria-label');
+        }
+      };
+
+      const syncAll = () => {
+        for (const item of regions) syncRegion(item);
+      };
+
+      syncAll();
+      window.addEventListener('load', syncAll);
+      if (typeof ResizeObserver === 'function') {
+        const observer = new ResizeObserver(syncAll);
+        for (const { el } of regions) {
+          observer.observe(el);
+          if (el.firstElementChild) observer.observe(el.firstElementChild);
+        }
+      }
+    })();
+  </script>
 </BaseLayout>

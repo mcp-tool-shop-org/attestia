@@ -164,8 +164,8 @@ const restored = Ledger.fromSnapshot(JSON.parse(json));
 
 | Document | Description |
 |----------|-------------|
-| [Architecture](../../docs/ARCHITECTURE.md) | System architecture overview |
-| [Intent Lifecycle](../../docs/INTENT_LIFECYCLE.md) | How intents flow through the system |
+| [Architecture](../../ARCHITECTURE.md) | System architecture overview |
+| [Intent Lifecycle (RFC-003)](../../specs/RFC-003-INTENT-CONTROL-STANDARD.md) | How intents flow through the system |
 | [Contributing](../../CONTRIBUTING.md) | Contribution guidelines |
 
 ## License

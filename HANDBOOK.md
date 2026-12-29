@@ -429,7 +429,7 @@ Phases 1 through 12 are complete. All 15 packages are built, tested, and operati
 ### What's Next
 
 - Pipeline orchestration — wire the full Intent-to-Verify flow with fail-closed semantics
-- End-to-end integration test suite (`packages/e2e/`)
+- Expand end-to-end integration suites (building on `packages/node/tests/pilot/payroll-lifecycle.test.ts`)
 - Rehydration (`fromEvents()`) for vault, treasury, reconciler, witness
 - WebSocket/SSE for real-time reconciliation updates
 - XRPL testnet smoke test and mainnet dry-run verification
@@ -440,7 +440,7 @@ Phases 1 through 12 are complete. All 15 packages are built, tested, and operati
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 22+
 - pnpm 10+
 - Docker (for XRPL integration tests)
 
@@ -449,7 +449,7 @@ Phases 1 through 12 are complete. All 15 packages are built, tested, and operati
 ```bash
 pnpm install                # Install all dependencies
 pnpm build                  # Build all packages
-pnpm test                   # Run all tests (2,597)
+pnpm test                   # Run all tests (2,696)
 pnpm test:coverage          # Run with coverage reporting
 pnpm typecheck              # Type-check all packages
 pnpm bench                  # Run benchmarks
