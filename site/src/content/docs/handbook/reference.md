@@ -9,24 +9,24 @@ This page is the quick-reference for Attestia's 15 packages, the full documentat
 
 ## Package status
 
-Version 2.2.0. 15 workspace packages, 2,693 tests across 13 library packages plus 3 bundle smoke tests (2,696 total), 91.0–100% statement coverage per package. All green. Counts are from CI on Node 22 and 24.
+Version 2.3.0. 15 workspace packages, 2,811 tests across 13 library packages plus 3 bundle smoke tests (2,814 total), 91.0–100% statement coverage per package. All green. Counts are from CI on Node 22 and 24.
 
 | Package | Tests | Purpose |
 |---------|-------|---------|
 | `@attestia/types` | 75 | Shared domain types (zero deps) |
 | `@attestia/registrum` | 423 | Constitutional governance — 11 invariants, dual-witness validation |
-| `@attestia/ledger` | 157 | Append-only double-entry engine |
-| `@attestia/chain-observer` | 306 | Multi-chain read-only observation (EVM + XRPL + Solana + L2s) |
-| `@attestia/vault` | 93 | Personal vault — portfolios, budgets, intents |
+| `@attestia/ledger` | 163 | Append-only double-entry engine |
+| `@attestia/chain-observer` | 315 | Multi-chain read-only observation (EVM + XRPL + Solana + L2s) |
+| `@attestia/vault` | 94 | Personal vault — portfolios, budgets, intents |
 | `@attestia/treasury` | 109 | Org treasury — payroll, distributions, funding gates |
-| `@attestia/reconciler` | 104 | 3D cross-system matching + Registrum attestation |
-| `@attestia/witness` | 299 | XRPL on-chain attestation, fail-closed multi-sig governance, retry |
-| `@attestia/verify` | 273 | Replay verification, compliance evidence, SLA enforcement |
-| `@attestia/event-store` | 263 | Append-only event persistence, JSONL, hash chain, 34 event types |
-| `@attestia/proof` | 99 | Merkle trees, inclusion proofs, attestation proof packaging |
-| `@attestia/sdk` | 116 | Typed HTTP client SDK with Ed25519 request signing (`attestia-request-v1`) |
-| `@attestia/node` | 376 | Hono REST API — 57 endpoints, Ed25519 signed requests, auth, multi-tenancy, public API, compliance |
-| `@mcptoolshop/attestia` | 3 | The published npm package: every library above in one bundle, with subpath exports (smoke tests, run by `pnpm test`; CI's coverage run doesn't include them) |
+| `@attestia/reconciler` | 110 | 3D cross-system matching + Registrum attestation |
+| `@attestia/witness` | 323 | XRPL on-chain attestation, fail-closed multi-sig governance, retry |
+| `@attestia/verify` | 277 | Replay verification, compliance evidence, SLA enforcement |
+| `@attestia/event-store` | 277 | Append-only event persistence, JSONL, hash chain, 34 event types |
+| `@attestia/proof` | 113 | Merkle trees, inclusion proofs, attestation proof packaging |
+| `@attestia/sdk` | 119 | Typed HTTP client SDK with Ed25519 request signing (`attestia-request-v1`) |
+| `@attestia/node` | 413 | Hono REST API — 58 endpoints, Ed25519 signed requests, auth, multi-tenancy, public API, compliance |
+| `@mcptoolshop/attestia` | 3 | The published npm package: every library above in one bundle, with subpath exports (smoke tests, run by `pnpm test`) |
 | `@attestia/demo` | — | Interactive CLI demo — walk through the full Attestia pipeline (private, no tests) |
 
 ### Package dependency flow

@@ -135,28 +135,29 @@ No step is optional. No step is automated away.
 
 ## Status
 
-Version 2.2.0. 15 workspace packages, 2,693 tests in CI plus 3 bundle smoke tests (2,696 total), 91.0–100% statement coverage per package, all green. Building in public.
+Version 2.3.0. 15 workspace packages, 2,811 tests across 13 library packages plus 3 bundle smoke tests (2,814 total), 91.0–100% statement coverage per package, all green. Building in public.
 
 | Package | Tests | Purpose |
 |---------|-------|---------|
 | `@attestia/types` | 75 | Shared domain types (zero deps) |
 | `@attestia/registrum` | 423 | Constitutional governance — 11 invariants, dual-witness |
-| `@attestia/ledger` | 157 | Append-only double-entry engine |
-| `@attestia/chain-observer` | 306 | Multi-chain read-only observation (EVM + XRPL + Solana + L2s) |
-| `@attestia/vault` | 93 | Personal vault — portfolios, budgets, intents |
+| `@attestia/ledger` | 163 | Append-only double-entry engine |
+| `@attestia/chain-observer` | 315 | Multi-chain read-only observation (EVM + XRPL + Solana + L2s) |
+| `@attestia/vault` | 94 | Personal vault — portfolios, budgets, intents |
 | `@attestia/treasury` | 109 | Org treasury — payroll, distributions, funding gates |
-| `@attestia/reconciler` | 104 | 3D cross-system matching + Registrum attestation |
-| `@attestia/witness` | 299 | XRPL on-chain attestation, fail-closed multi-sig governance, retry |
-| `@attestia/verify` | 273 | Replay verification, compliance evidence, SLA enforcement |
-| `@attestia/event-store` | 263 | Append-only event persistence, JSONL, hash chain, 34 event types |
-| `@attestia/proof` | 99 | Merkle trees (RFC 6962), inclusion proofs, attestation proof packaging |
-| `@attestia/sdk` | 116 | Typed HTTP client SDK with Ed25519 request signing (`attestia-request-v1`) |
-| `@attestia/node` | 376 | Hono REST API — durable persistence, Ed25519 signed requests, auth, multi-tenancy, OpenAPI |
-| `@mcptoolshop/attestia` | 3 | The published npm package: every library above in one bundle, with subpath exports (smoke tests, run by `pnpm test`; CI's coverage run doesn't include them) |
+| `@attestia/reconciler` | 110 | 3D cross-system matching + Registrum attestation |
+| `@attestia/witness` | 323 | XRPL on-chain attestation, fail-closed multi-sig governance, retry |
+| `@attestia/verify` | 277 | Replay verification, compliance evidence, SLA enforcement |
+| `@attestia/event-store` | 277 | Append-only event persistence, JSONL, hash chain, 34 event types |
+| `@attestia/proof` | 113 | Merkle trees (RFC 6962), inclusion proofs, attestation proof packaging |
+| `@attestia/sdk` | 119 | Typed HTTP client SDK with Ed25519 request signing (`attestia-request-v1`) |
+| `@attestia/node` | 413 | Hono REST API — durable persistence, Ed25519 signed requests, auth, multi-tenancy, OpenAPI |
+| `@mcptoolshop/attestia` | 3 | The published npm package: every library above in one bundle, with subpath exports (smoke tests, run by `pnpm test`) |
 | `@attestia/demo` | — | Interactive CLI demo — walk through the full Attestia pipeline (private, no tests) |
 
 ### What's new
 
+- **2.3.0: Security, invariant, durability, WCAG 2.2 AA & supply-chain hardening.** Eliminated plaintext API key leakage (`ApiKeyRecord.id` / hashed identities), concurrent Ed25519 replay TOCTOU windows, and cross-principal idempotency races; added `GET /api/v1/verify/hash` SDK parity, O(1) `verifyHeadIntegrity()` readiness checks, non-blocking `appendAsync()` / periodic checkpoints, cached Merkle trees with historical trusted root anchoring, mixed-decimal ledger guards, validated XRPL/Solana observer & witness receipt verification, non-root Node container + SLSA GHCR build provenance, and WCAG 2.2 AA site contrast with `0` site advisories (`2,814` tests; [#57](https://github.com/mcp-tool-shop-org/attestia/pull/57)–[#60](https://github.com/mcp-tool-shop-org/attestia/pull/60)).
 - **2.2.0: Cognate event source & stored-event Merkle leaf hashing.** Added `"cognate"` as a first-class `EventMetadata.source` producer domain for `@attestia/event-store` indexing (`catalog.listBySource("cognate")`) and exported `hashStoredEventLeaf` / `StoredEventLeafInput` from `@attestia/proof` (`@mcptoolshop/attestia/proof`) for deterministic RFC 8785 + SHA-256 Merkle leaves over append-only event store envelopes ([#25](https://github.com/mcp-tool-shop-org/attestia/pull/25)).
 - **2.1.7: Ed25519 signed requests, fail-closed multi-sig, TLS Compose, and SPDX governance.** Added asymmetric `attestia-request-v1` Ed25519 request signing across `@attestia/node` (`ED25519_KEYS`, `SIGNED_REQUESTS_MODE`, JCS canonical body verification, replay window, actor binding) and `@attestia/sdk`, made `MultiSigWitness` fail closed with `MultiSigRequiredError` in production unless `governance` is configured, added hardened `docker-compose.tls.yml` + `Caddyfile.tls`, bound `site-config.ts` dynamically to `package.json` (`scripts/check-site-version.mjs`), and added CI-enforced per-file SPDX headers (`scripts/check-spdx.mjs`), `MAINTAINERS.md`, and `GOVERNANCE.md`.
 - **2.1.6: OpenSSF Scorecard & fuzzing expansion.** Hardened all GitHub Actions workflows (`permissions: {}`, SHA-pinned actions, digest-pinned `Dockerfile`), expanded `fast-check` fuzz suites across `proof`, `vault`, `reconciler`, `node`, and `ledger`, and added OpenSSF Scorecard + Best Practices (`#17810`) badges.
@@ -171,7 +172,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list.
 ```bash
 pnpm install          # Install all dependencies
 pnpm build            # Build all packages
-pnpm test             # Run all tests (2,696)
+pnpm test             # Run all tests (2,814)
 pnpm test:coverage    # Run with coverage reporting
 pnpm typecheck        # Type-check all packages
 pnpm bench            # Run benchmarks
