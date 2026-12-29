@@ -237,16 +237,40 @@ export class GovernanceStore {
 
   /**
    * Check if a set of signer addresses meets the quorum.
+   *
+   * Deduplicates `signerAddresses` so a single signer cannot inflate quorum by
+   * appearing multiple times, and verifies registered `publicKey`-to-`address`
+   * bindings fail-closed before counting weight.
    */
   checkQuorum(signerAddresses: readonly string[]): QuorumResult {
-    const validSigners = signerAddresses.filter((addr) => this.signers.has(addr));
-    const totalWeight = validSigners.reduce(
-      (sum, addr) => sum + (this.signers.get(addr)?.weight ?? 0),
-      0,
-    );
+    const validSigners: string[] = [];
+    const seen = new Set<string>();
+    let totalWeight = 0;
+
+    for (const addr of signerAddresses) {
+      if (seen.has(addr)) continue;
+      const signer = this.signers.get(addr);
+      if (!signer) continue;
+
+      if (signer.publicKey !== undefined) {
+        let derived: string;
+        try {
+          derived = deriveAddress(signer.publicKey);
+        } catch {
+          continue;
+        }
+        if (derived !== signer.address) {
+          continue;
+        }
+      }
+
+      seen.add(addr);
+      validSigners.push(addr);
+      totalWeight += signer.weight;
+    }
 
     const allAddresses = [...this.signers.keys()];
-    const missingAddresses = allAddresses.filter((addr) => !signerAddresses.includes(addr));
+    const missingAddresses = allAddresses.filter((addr) => !seen.has(addr));
 
     return {
       met: totalWeight >= this.quorum,
@@ -294,6 +318,21 @@ export class GovernanceStore {
   private applyEvent(event: GovernanceChangeEvent): void {
     switch (event.type) {
       case "signer_added":
+        if (event.publicKey !== undefined) {
+          let derived: string;
+          try {
+            derived = deriveAddress(event.publicKey);
+          } catch (err) {
+            throw new Error(
+              `Invalid signer public key for ${event.address}: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+          if (derived !== event.address) {
+            throw new Error(
+              `Signer public key does not match address: key derives to ${derived}, expected ${event.address}`,
+            );
+          }
+        }
         this.signers.set(event.address, {
           address: event.address,
           label: event.label,

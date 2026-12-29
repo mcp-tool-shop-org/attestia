@@ -191,28 +191,44 @@ export function runVerification(
   emitPhase(telemetry, config.verifierId, "global-hash", globalMatches);
 
   // Step 5: Chain hashes (strict mode)
+  // Require authenticated chain hashes from recomputedGlobal (covered by
+  // bundleHash and globalStateHash) matching bundle.globalStateHash.subsystems.chains.
+  const authenticatedChains = recomputedGlobal.subsystems.chains;
+  const claimedChains = bundle.globalStateHash.subsystems.chains;
+
   if (config.strictMode === true) {
-    const bundleChains = bundle.globalStateHash.subsystems.chains;
     const chainsPresent =
-      bundleChains !== undefined && Object.keys(bundleChains).length > 0;
+      authenticatedChains !== undefined &&
+      Object.keys(authenticatedChains).length > 0 &&
+      claimedChains !== undefined &&
+      Object.keys(claimedChains).length > 0;
     if (!chainsPresent) {
       discrepancies.push(
-        "Strict mode: no chain hashes found in bundle (expected chain observer data)",
+        "Strict mode: no authenticated chain hashes found in bundle (expected chain observer data)",
       );
     }
     emitPhase(telemetry, config.verifierId, "strict-chains", chainsPresent);
   }
 
-  // Step 6: If chain hashes present, record them
-  if (bundle.globalStateHash.subsystems.chains) {
-    for (const [chainId, hash] of Object.entries(bundle.globalStateHash.subsystems.chains)) {
-      subsystemChecks.push({
-        subsystem: `chain:${chainId}`,
-        expected: hash,
-        actual: hash, // We can't independently recompute chain hashes without RPC
-        matches: true,
-      });
-    }
+  // Step 6: Record per-chain subsystem checks comparing claimed vs authenticated hashes.
+  // Never mark an unauthenticated or mismatched nested chain entry as matching.
+  const allChainIds = new Set<string>([
+    ...Object.keys(authenticatedChains ?? {}),
+    ...Object.keys(claimedChains ?? {}),
+  ]);
+  for (const chainId of [...allChainIds].sort()) {
+    const claimed = claimedChains?.[chainId];
+    const authenticated = authenticatedChains?.[chainId];
+    const matches =
+      claimed !== undefined &&
+      authenticated !== undefined &&
+      claimed === authenticated;
+    subsystemChecks.push({
+      subsystem: `chain:${chainId}`,
+      expected: claimed ?? "<missing>",
+      actual: authenticated ?? "<missing>",
+      matches,
+    });
   }
 
   const verdict: VerificationVerdict =

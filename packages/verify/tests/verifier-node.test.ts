@@ -261,10 +261,9 @@ describe("runVerification", () => {
     const r1 = runVerification(bundle, DEFAULT_CONFIG);
     const r2 = runVerification(bundle, DEFAULT_CONFIG);
 
-    // Report IDs include a nonce (Date.now()), so they should differ
-    // (unless run in the exact same millisecond, which is unlikely)
     expect(r1.reportId).toMatch(SHA256_REGEX);
     expect(r2.reportId).toMatch(SHA256_REGEX);
+    expect(r1.reportId).not.toBe(r2.reportId);
   });
 
   it("produces deterministic verdict for same inputs", () => {
@@ -276,6 +275,30 @@ describe("runVerification", () => {
     expect(r1.subsystemChecks.length).toBe(r2.subsystemChecks.length);
     expect(r1.discrepancies).toEqual(r2.discrepancies);
     expect(r1.bundleHash).toBe(r2.bundleHash);
+  });
+
+  it("FAIL in strict mode when unauthenticated chains are injected into subsystems.chains (A06)", () => {
+    const chainless = makeCleanBundle();
+    const forged: ExportableStateBundle = {
+      ...chainless,
+      globalStateHash: {
+        ...chainless.globalStateHash,
+        subsystems: {
+          ...chainless.globalStateHash.subsystems,
+          chains: { "eip155:1": "a".repeat(64) },
+        },
+      },
+    };
+
+    const report = runVerification(forged, STRICT_CONFIG);
+    expect(report.verdict).toBe("FAIL");
+    expect(report.discrepancies.some((d) => d.includes("Strict mode"))).toBe(true);
+    expect(report.discrepancies.some((d) => d.includes("Chain hashes mismatch"))).toBe(true);
+    const forgedChainCheck = report.subsystemChecks.find(
+      (c) => c.subsystem === "chain:eip155:1",
+    );
+    expect(forgedChainCheck).toBeDefined();
+    expect(forgedChainCheck!.matches).toBe(false);
   });
 
   it("handles bundle with multiple entries", () => {

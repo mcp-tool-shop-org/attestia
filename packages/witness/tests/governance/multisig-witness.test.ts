@@ -160,12 +160,20 @@ describe("MultiSigWitness", () => {
       Fee: "12",
       LastLedgerSequence: 200,
     }));
-    mockSubmitAndWait.mockResolvedValue({
-      result: {
-        hash: "0xWitnessHash",
-        meta: { ledger_index: 55 },
-        ledger_index: 55,
-      },
+    mockSubmitAndWait.mockImplementation(async (blob: string) => {
+      const account = blob.includes("single") ? "rSingleAccount" : MASTER_ACCOUNT;
+      const hash = blob.includes("single") ? "consistent_tx_hash" : "0xWitnessHash";
+      return {
+        result: {
+          validated: true,
+          hash,
+          TransactionType: "Payment",
+          Account: account,
+          Destination: account,
+          meta: { TransactionResult: "tesSUCCESS", ledger_index: 55 },
+          ledger_index: 55,
+        },
+      };
     });
   });
 

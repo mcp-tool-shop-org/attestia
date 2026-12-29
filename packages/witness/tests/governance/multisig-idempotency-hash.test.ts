@@ -157,7 +157,15 @@ describe("A-WIT-001 — idempotency hash is the combined multisign() blob hash",
       LastLedgerSequence: 200,
     }));
     mockSubmitAndWait.mockResolvedValue({
-      result: { hash: COMBINED_ONCHAIN_HASH, meta: { ledger_index: 42 }, ledger_index: 42 },
+      result: {
+        validated: true,
+        hash: COMBINED_ONCHAIN_HASH,
+        TransactionType: "Payment",
+        Account: MASTER_ACCOUNT,
+        Destination: MASTER_ACCOUNT,
+        meta: { TransactionResult: "tesSUCCESS", ledger_index: 42 },
+        ledger_index: 42,
+      },
     });
     mockRequest.mockRejectedValue(new Error("txnNotFound"));
   });
@@ -190,7 +198,17 @@ describe("A-WIT-001 — idempotency hash is the combined multisign() blob hash",
     mockRequest.mockImplementation(async (req: { transaction: string }) => {
       queriedHashes.push(req.transaction);
       if (req.transaction === COMBINED_ONCHAIN_HASH) {
-        return { result: { validated: true, ledger_index: 777, hash: COMBINED_ONCHAIN_HASH } };
+        return {
+          result: {
+            validated: true,
+            ledger_index: 777,
+            hash: COMBINED_ONCHAIN_HASH,
+            TransactionType: "Payment",
+            Account: MASTER_ACCOUNT,
+            Destination: MASTER_ACCOUNT,
+            meta: { TransactionResult: "tesSUCCESS", ledger_index: 777 },
+          },
+        };
       }
       throw new Error("txnNotFound");
     });

@@ -13,7 +13,7 @@ export default defineConfig({
       exclude: ["src/index.ts"],
       thresholds: {
         statements: 75,
-        branches: 60,
+        branches: 80,
         functions: 75,
         lines: 75,
       },

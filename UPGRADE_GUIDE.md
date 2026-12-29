@@ -54,26 +54,29 @@ node packages/node/dist/main.js
 
 The new version automatically:
 
-1. Loads the existing JSONL file
-2. Verifies the hash chain integrity
-3. Reports subsystem status via `/ready`
+1. Loads the existing JSONL file (when `ATTESTIA_EVENTS_FILE` is set)
+2. Verifies hash chain integrity and `globalPosition` contiguity
+3. Reports readiness (`ready` / `not_ready`) via `/ready`
 
 Check health:
 
 ```bash
 curl http://localhost:3000/ready
-# Returns: { "status": "ready", "tenants": N, "subsystems": { ... } }
+# Default (fail-closed, no tenant enumeration):
+# { "status": "ready", "timestamp": "2026-01-15T00:00:00.000Z" }
+# (When exposeReadinessCounts: true is opted in, aggregate tenants/ready/notReady counts are also returned.)
 ```
 
 ### 5. Verify State Continuity
 
-Export state and compare hashes:
+Export state (include your auth header in secured mode) and compare hashes:
 
 ```bash
-curl http://localhost:3000/api/v1/export/state -o state-after.json
+curl -H "X-Api-Key: YOUR_KEY" \
+  http://localhost:3000/api/v1/export/state -o state-after.json
 ```
 
-The `globalStateHash` should be identical to the pre-upgrade value (same events produce same state).
+`data.globalStateHash.hash` should be identical to the pre-upgrade value (same events produce same state).
 
 ---
 
@@ -98,10 +101,10 @@ pnpm --filter @attestia/event-store test -- tests/migration-roundtrip.test.ts
 
 When upgrading from a pre-hash-chain version:
 
-- Old events (without `hash`/`previousHash` fields) load normally
-- New events appended after upgrade will have hash chain fields
-- Chain verification starts from the first hashed event
-- The `_lastHash` is tracked so the chain continues seamlessly
+- Old events (without `hash`/`previousHash` fields) load normally and are checked for `globalPosition` contiguity
+- New events appended after upgrade carry `hash` and `previousHash` fields
+- Chain verification starts from the first hashed event, which **must** anchor at `previousHash: "genesis"` (leading unhashed lines do not relax the genesis anchor)
+- Once hashed events begin, every subsequent event must include valid `hash` and `previousHash` fields
 
 ---
 
@@ -111,15 +114,19 @@ Ensure data volumes persist across container recreations:
 
 ```yaml
 services:
-  attestia:
+  attestia-node:
     volumes:
       - attestia-data:/app/data
+    environment:
+      ATTESTIA_EVENTS_FILE: /app/data/events.jsonl
 
 volumes:
   attestia-data:
 ```
 
-The JSONL file path is configured via `ATTESTIA_EVENTS_FILE` environment variable (default: `data/events.jsonl`).
+`ATTESTIA_EVENTS_FILE` is **optional and unset by default** (when unset or blank, `@attestia/node` runs in memory using `InMemoryEventStore`). Both `docker-compose.yml` and `docker-compose.tls.yml` explicitly set `ATTESTIA_EVENTS_FILE=/app/data/events.jsonl` on the `attestia-data` volume so tenant snapshots and the append-only event log persist across restarts.
+
+> **Production authentication posture:** When `NODE_ENV=production`, `@attestia/node` fails closed on boot (`InsecureProductionConfigError`) unless at least one of `ED25519_KEYS`, `API_KEYS`, or `JWT_SECRET` is configured. Set `SIGNED_REQUESTS_MODE=enforce` (default in `docker-compose.tls.yml`) to require Ed25519 signed requests on all mutating HTTP methods.
 
 ---
 

@@ -403,4 +403,119 @@ describe("IntentChainMatcher", () => {
       expect(results[0]!.status).toBe("matched");
     });
   });
+
+  describe("cross-chain and multi-transfer leg tracking (A28 / 5ad50f91)", () => {
+    it("does NOT match an intent to a chain event on a different chainId with the same txHash", () => {
+      const intents: ReconcilableIntent[] = [
+        {
+          id: "intent-eth",
+          status: "executed",
+          kind: "transfer",
+          amount: usdc("100.000000"),
+          chainId: "eip155:1",
+          txHash: "0xsamehash",
+          declaredAt: "2024-01-01T00:00:00Z",
+        },
+      ];
+      const events: ReconcilableChainEvent[] = [
+        {
+          chainId: "eip155:137", // Wrong network!
+          txHash: "0xsamehash",
+          from: "0xsender",
+          to: "0xreceiver",
+          amount: "100000000",
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:01Z",
+        },
+      ];
+
+      const results = matcher.match(intents, events);
+      expect(results.some((r) => r.status === "missing-chain" && r.intentId === "intent-eth")).toBe(true);
+      expect(results.some((r) => r.status === "missing-intent" && r.chainId === "eip155:137")).toBe(true);
+      expect(results.some((r) => r.status === "matched")).toBe(false);
+    });
+
+    it("surfaces extra unauthorized transfer legs in the same transaction as missing-intent", () => {
+      const intents: ReconcilableIntent[] = [
+        {
+          id: "intent-leg1",
+          status: "executed",
+          kind: "transfer",
+          amount: usdc("100.000000"),
+          chainId: "eip155:1",
+          txHash: "0xbatch",
+          declaredAt: "2024-01-01T00:00:00Z",
+        },
+      ];
+      const events: ReconcilableChainEvent[] = [
+        {
+          chainId: "eip155:1",
+          txHash: "0xbatch",
+          from: "0xtreasury",
+          to: "0xvendor",
+          amount: "100000000", // Authorized 100 USDC
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:01Z",
+        },
+        {
+          chainId: "eip155:1",
+          txHash: "0xbatch",
+          from: "0xtreasury",
+          to: "0xattacker",
+          amount: "900000000", // Unauthorized extra 900 USDC in same tx!
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:01Z",
+        },
+      ];
+
+      const results = matcher.match(intents, events);
+      expect(results).toHaveLength(2);
+      expect(results[0]!.status).toBe("matched");
+      expect(results[1]!.status).toBe("missing-intent");
+      expect(results[1]!.chainAmount).toBe("900000000");
+    });
+
+    it("prevents two intents from both matching a single transfer leg", () => {
+      const intents: ReconcilableIntent[] = [
+        {
+          id: "intent-a",
+          status: "executed",
+          kind: "transfer",
+          amount: usdc("100.000000"),
+          chainId: "eip155:1",
+          txHash: "0xsingle",
+          declaredAt: "2024-01-01T00:00:00Z",
+        },
+        {
+          id: "intent-b",
+          status: "executed",
+          kind: "transfer",
+          amount: usdc("100.000000"),
+          chainId: "eip155:1",
+          txHash: "0xsingle",
+          declaredAt: "2024-01-01T00:00:00Z",
+        },
+      ];
+      const events: ReconcilableChainEvent[] = [
+        {
+          chainId: "eip155:1",
+          txHash: "0xsingle",
+          from: "0xtreasury",
+          to: "0xvendor",
+          amount: "100000000",
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:01Z",
+        },
+      ];
+
+      const results = matcher.match(intents, events);
+      expect(results).toHaveLength(2);
+      expect(results[0]!.status).toBe("matched");
+      expect(results[1]!.status).toBe("missing-chain");
+    });
+  });
 });

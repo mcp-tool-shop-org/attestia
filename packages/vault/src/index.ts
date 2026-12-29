@@ -27,7 +27,11 @@ export { BudgetEngine, BudgetError } from "./budget.js";
 export type { BudgetErrorCode } from "./budget.js";
 export { IntentManager, IntentError } from "./intent-manager.js";
 export type { IntentErrorCode } from "./intent-manager.js";
-export { PortfolioObserver } from "./portfolio.js";
+export {
+  PortfolioObserver,
+  DEFAULT_OBSERVE_CONCURRENCY,
+  type ObserveOptions,
+} from "./portfolio.js";
 
 // Types
 export type {

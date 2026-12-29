@@ -16,12 +16,13 @@
 import { Client as XrplClient } from "xrpl";
 import { decodeMemo, isAttestiaMemo } from "./memo-encoder.js";
 import { verifyPayloadHash } from "./payload.js";
-import type {
-  AttestationPayload,
-  VerificationResult,
-  WitnessConfig,
-  WitnessRecord,
-  XrplMemo,
+import {
+  validateXrplTxReceipt,
+  type AttestationPayload,
+  type VerificationResult,
+  type WitnessConfig,
+  type WitnessRecord,
+  type XrplMemo,
 } from "./types.js";
 
 export class XrplVerifier {
@@ -74,33 +75,52 @@ export class XrplVerifier {
       });
 
       const tx = response.result;
+      const discrepancies: string[] = [];
 
-      // Extract memos from transaction
-      const memos = (tx as unknown as Record<string, unknown>).Memos as
+      // Fail-closed receipt validation: finality, tesSUCCESS, account/self-send
+      // identity binding, ledger index binding, txHash binding, and on-chain
+      // Signers key-to-address integrity.
+      const receipt = validateXrplTxReceipt(tx, {
+        expectedAccount: record.witnessAccount,
+        expectedLedgerIndex: record.ledgerIndex,
+        expectedTxHash: record.txHash,
+      });
+      if (!receipt.valid) {
+        discrepancies.push(...receipt.discrepancies);
+      }
+
+      // Extract memos from transaction (supports both top-level and tx_json shapes)
+      const rawTx = tx as unknown as Record<string, unknown>;
+      const txFields =
+        typeof rawTx.tx_json === "object" && rawTx.tx_json !== null
+          ? (rawTx.tx_json as Record<string, unknown>)
+          : rawTx;
+      const memos = (txFields.Memos ?? rawTx.Memos) as
         | readonly { Memo: XrplMemo }[]
         | undefined;
 
       if (!memos || memos.length === 0) {
+        discrepancies.push("Transaction has no memos");
         return {
           verified: false,
           witnessRecord: record,
-          discrepancies: ["Transaction has no memos"],
+          discrepancies,
         };
       }
 
       // Find Attestia memo
       const attestiaMemo = memos.find((m) => isAttestiaMemo(m.Memo));
       if (!attestiaMemo) {
+        discrepancies.push("No Attestia witness memo found in transaction");
         return {
           verified: false,
           witnessRecord: record,
-          discrepancies: ["No Attestia witness memo found in transaction"],
+          discrepancies,
         };
       }
 
       // Decode the payload
       const onChainPayload = decodeMemo(attestiaMemo.Memo);
-      const discrepancies: string[] = [];
 
       // Verify hash consistency
       if (onChainPayload.hash !== record.payload.hash) {
@@ -147,8 +167,22 @@ export class XrplVerifier {
       binary: false,
     });
 
-    const tx = response.result;
-    const memos = (tx as unknown as Record<string, unknown>).Memos as
+    const tx = response.result as unknown as Record<string, unknown>;
+
+    // Fail closed: never return payloads from unvalidated or failed transactions.
+    if (tx.validated !== true) return null;
+    const rawMeta = tx.meta;
+    const meta =
+      typeof rawMeta === "object" && rawMeta !== null
+        ? (rawMeta as Record<string, unknown>)
+        : undefined;
+    if (!meta || meta.TransactionResult !== "tesSUCCESS") return null;
+
+    const txFields =
+      typeof tx.tx_json === "object" && tx.tx_json !== null
+        ? (tx.tx_json as Record<string, unknown>)
+        : tx;
+    const memos = (txFields.Memos ?? tx.Memos) as
       | readonly { Memo: XrplMemo }[]
       | undefined;
 

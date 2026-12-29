@@ -72,6 +72,24 @@ describe("isConsensusReached", () => {
   it("returns true when minimum is 0", () => {
     expect(isConsensusReached([], 0)).toBe(true);
   });
+
+  it("counts distinct verifierId values — duplicate reports cannot forge quorum (A39)", () => {
+    const duplicateReports = [
+      makeReport("v1", "PASS"),
+      makeReport("v1", "PASS"),
+      makeReport("v1", "PASS"),
+    ];
+    expect(isConsensusReached(duplicateReports, 2)).toBe(false);
+    expect(isConsensusReached(duplicateReports, 1)).toBe(true);
+
+    const mixedWithDuplicates = [
+      makeReport("v1", "PASS"),
+      makeReport("v1", "PASS"),
+      makeReport("v2", "PASS"),
+    ];
+    expect(isConsensusReached(mixedWithDuplicates, 2)).toBe(true);
+    expect(isConsensusReached(mixedWithDuplicates, 3)).toBe(false);
+  });
 });
 
 // =============================================================================

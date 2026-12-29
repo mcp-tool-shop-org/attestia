@@ -26,6 +26,22 @@ import type {
 } from "./types.js";
 import { formatAmount } from "@attestia/ledger";
 
+/**
+ * Default bounded concurrency limit for parallel per-chain balance RPCs
+ * in {@link PortfolioObserver.observe}.
+ */
+export const DEFAULT_OBSERVE_CONCURRENCY = 8;
+
+/** Optional tuning parameters for {@link PortfolioObserver.observe}. */
+export interface ObserveOptions {
+  /** Maximum concurrent balance RPC calls (positive integer, default 8). */
+  readonly concurrency?: number;
+}
+
+type AddressObservationOutcome =
+  | { readonly ok: true; readonly position: TokenPosition }
+  | { readonly ok: false; readonly error: ObservationError };
+
 // =============================================================================
 // Portfolio Observer
 // =============================================================================
@@ -49,46 +65,89 @@ export class PortfolioObserver {
 
   /**
    * Observe the full portfolio for an owner across all watched addresses.
-   * Individual chain/address failures don't block the overall observation.
+   * Executes independent per-chain balance RPCs with a bounded-concurrency
+   * worker pool while preserving exact input ordering for positions, errors,
+   * totals, and degraded telemetry.
    */
   async observe(
     ownerId: string,
     addresses: readonly WatchedAddress[],
+    options?: ObserveOptions,
   ): Promise<Portfolio> {
     const now = new Date().toISOString();
     const nativePositions: TokenPosition[] = [];
     const tokenPositions: TokenPosition[] = [];
     const errors: ObservationError[] = [];
 
-    // Query native balances for each watched address
-    for (const addr of addresses) {
-      if (!this.registry.has(addr.chainId)) {
-        errors.push({
-          chainId: addr.chainId,
-          address: addr.address,
-          reason: `No observer for chain '${addr.chainId}'`,
-        });
-        continue;
+    // Query native balances concurrently via a bounded worker pool, storing
+    // each settled outcome at its input index to preserve deterministic order.
+    const outcomes: (AddressObservationOutcome | undefined)[] = new Array(
+      addresses.length,
+    );
+    const requestedConcurrency = options?.concurrency ?? DEFAULT_OBSERVE_CONCURRENCY;
+    const maxConcurrency =
+      Number.isInteger(requestedConcurrency) && requestedConcurrency >= 1
+        ? requestedConcurrency
+        : DEFAULT_OBSERVE_CONCURRENCY;
+    const workerCount = Math.min(maxConcurrency, addresses.length);
+
+    let nextIndex = 0;
+    const runWorker = async (): Promise<void> => {
+      while (true) {
+        const idx = nextIndex;
+        nextIndex += 1;
+        if (idx >= addresses.length) return;
+
+        const addr = addresses[idx]!;
+        if (!this.registry.has(addr.chainId)) {
+          outcomes[idx] = {
+            ok: false,
+            error: {
+              chainId: addr.chainId,
+              address: addr.address,
+              reason: `No observer for chain '${addr.chainId}'`,
+            },
+          };
+          continue;
+        }
+
+        try {
+          const observer = this.registry.get(addr.chainId);
+          const result = await observer.getBalance({ address: addr.address });
+          outcomes[idx] = {
+            ok: true,
+            position: {
+              chainId: result.chainId,
+              address: addr.address,
+              symbol: result.symbol,
+              balance: result.balance,
+              decimals: result.decimals,
+              observedAt: result.observedAt,
+            },
+          };
+        } catch (err) {
+          outcomes[idx] = {
+            ok: false,
+            error: {
+              chainId: addr.chainId,
+              address: addr.address,
+              reason: err instanceof Error ? err.message : String(err),
+            },
+          };
+        }
       }
+    };
 
-      try {
-        const observer = this.registry.get(addr.chainId);
-        const result = await observer.getBalance({ address: addr.address });
+    if (workerCount > 0) {
+      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+    }
 
-        nativePositions.push({
-          chainId: result.chainId,
-          address: addr.address,
-          symbol: result.symbol,
-          balance: result.balance,
-          decimals: result.decimals,
-          observedAt: result.observedAt,
-        });
-      } catch (err) {
-        errors.push({
-          chainId: addr.chainId,
-          address: addr.address,
-          reason: err instanceof Error ? err.message : String(err),
-        });
+    for (const outcome of outcomes) {
+      if (!outcome) continue;
+      if (outcome.ok) {
+        nativePositions.push(outcome.position);
+      } else {
+        errors.push(outcome.error);
       }
     }
 

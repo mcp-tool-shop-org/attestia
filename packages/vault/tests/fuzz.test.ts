@@ -36,6 +36,9 @@ function formatMicro(micro: number): string {
   return `${whole}.${frac}`;
 }
 
+// Pinned deterministic fast-check seed (A45 / abc169c6)
+const FC_SEED = 424242;
+
 describe("@attestia/vault fuzz properties", () => {
   it("preserves allocated === spent + available and fails closed on invalid operations", () => {
     fc.assert(
@@ -91,7 +94,7 @@ describe("@attestia/vault fuzz properties", () => {
         expect(restored.snapshot().totalSpent).toBe(snap.totalSpent);
         expect(restored.snapshot().totalAvailable).toBe(snap.totalAvailable);
       }),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -120,7 +123,7 @@ describe("@attestia/vault fuzz properties", () => {
           expect(engine.hasEnvelope("bad-env")).toBe(false);
         },
       ),
-      { numRuns: 50 },
+      { seed: FC_SEED, numRuns: 50 },
     );
   });
 });

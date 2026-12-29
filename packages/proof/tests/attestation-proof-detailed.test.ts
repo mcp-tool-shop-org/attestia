@@ -164,4 +164,46 @@ describe("verifyAttestationProofDetailed (D5-B-004)", () => {
       verifyAttestationProofDetailed(forged).valid,
     );
   });
+
+  describe("optional trusted expectedRoot anchoring (A05 / 3d5aa4c4)", () => {
+    it("passes with trusted-root check when expectedRoot matches pkg.merkleRoot", () => {
+      const honest = buildHonestPackage();
+      const result = verifyAttestationProofDetailed(honest, {
+        expectedRoot: honest.merkleRoot,
+      });
+
+      expect(result.valid).toBe(true);
+      expect(result.checks.map((c) => c.name)).toEqual([
+        ...CHECK_NAMES,
+        "trusted-root",
+      ]);
+      expect(result.checks.every((c) => c.passed)).toBe(true);
+      expect(verifyAttestationProof(honest, { expectedRoot: honest.merkleRoot })).toBe(true);
+      expect(verifyAttestationProof(honest, honest.merkleRoot)).toBe(true);
+      expect(verifyAttestationProof(honest, undefined, honest.merkleRoot)).toBe(true);
+    });
+
+    it("fails closed when expectedRoot mismatches a self-consistent fabricated package", () => {
+      const honest = buildHonestPackage();
+      const wrongRoot = sha256("authoritative-node-root");
+
+      const result = verifyAttestationProofDetailed(honest, {
+        expectedRoot: wrongRoot,
+      });
+
+      expect(result.valid).toBe(false);
+      const byName = Object.fromEntries(result.checks.map((c) => [c.name, c]));
+      expect(byName["trusted-root"]!.passed).toBe(false);
+      expect(byName["trusted-root"]!.detail).toContain(wrongRoot);
+      expect(verifyAttestationProof(honest, wrongRoot)).toBe(false);
+      expect(verifyAttestationProof(honest, undefined, wrongRoot)).toBe(false);
+    });
+
+    it("fails closed when expectedRoot is an empty string", () => {
+      const honest = buildHonestPackage();
+      const result = verifyAttestationProofDetailed(honest, "");
+      expect(result.valid).toBe(false);
+      expect(result.checks.find((c) => c.name === "trusted-root")?.passed).toBe(false);
+    });
+  });
 });

@@ -93,6 +93,9 @@ function arbTransitionChain(
 /**
  * Create a fresh legacy-mode registrar for testing.
  */
+// Pinned deterministic fast-check seed (A45 / abc169c6)
+const FC_SEED = 424242;
+
 function createLegacyRegistrar(): StructuralRegistrar {
   return new StructuralRegistrar({
     mode: "legacy",
@@ -124,7 +127,7 @@ describe("property: invariants hold under arbitrary valid transitions", () => {
           expect(registrar.getRegisteredCount()).toBe(ids.length);
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 
@@ -158,7 +161,7 @@ describe("property: invariants hold under arbitrary valid transitions", () => {
           expect(childResult.kind).toBe("accepted");
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 });
@@ -189,7 +192,7 @@ describe("property: ordering is monotonic and total", () => {
           }
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 
@@ -212,7 +215,7 @@ describe("property: ordering is monotonic and total", () => {
           }
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 });
@@ -243,7 +246,7 @@ describe("property: canonical serialization is stable", () => {
           expect(json1).toBe(json2);
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 
@@ -269,7 +272,7 @@ describe("property: canonical serialization is stable", () => {
           expect(hash1).toMatch(/^[0-9a-f]{8}$/);
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 
@@ -295,7 +298,7 @@ describe("property: canonical serialization is stable", () => {
           expect(sha1).toMatch(/^[0-9a-f]{64}$/);
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 
@@ -319,7 +322,7 @@ describe("property: canonical serialization is stable", () => {
           expect(c2).toBe(c1);
         },
       ),
-      { numRuns: 500 },
+      { seed: FC_SEED, numRuns: 500 },
     );
   });
 });
@@ -358,7 +361,7 @@ describe("property: snapshot → restore → snapshot is idempotent", () => {
           expect(json2).toBe(json1);
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -386,7 +389,7 @@ describe("property: snapshot → restore → snapshot is idempotent", () => {
           expect(restored.getCurrentOrderIndex()).toBe(registrar.getCurrentOrderIndex());
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -426,7 +429,7 @@ describe("property: snapshot → restore → snapshot is idempotent", () => {
           expect(payload2.ordering_max).toBe(payload1.ordering_max);
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 });
@@ -446,7 +449,7 @@ describe("property: fail-closed — invalid transitions never succeed", () => {
         });
         expect(result.kind).toBe("rejected");
       }),
-      { numRuns: 1 },
+      { seed: FC_SEED, numRuns: 1 },
     );
   });
 
@@ -464,7 +467,7 @@ describe("property: fail-closed — invalid transitions never succeed", () => {
           expect(result.kind).toBe("rejected");
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -483,7 +486,7 @@ describe("property: fail-closed — invalid transitions never succeed", () => {
           expect(result.kind).toBe("rejected");
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -515,7 +518,7 @@ describe("property: fail-closed — invalid transitions never succeed", () => {
           }
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 });
@@ -546,7 +549,7 @@ describe("property: lineage traces", () => {
           }
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -575,7 +578,7 @@ describe("property: lineage traces", () => {
           expect(lineage[1]).toBe(rootId);
         },
       ),
-      { numRuns: 100 },
+      { seed: FC_SEED, numRuns: 100 },
     );
   });
 
@@ -709,7 +712,7 @@ describe("property: different states → different hashes (collision resistance)
           expect(hash1).not.toBe(hash2);
         },
       ),
-      { numRuns: 200 },
+      { seed: FC_SEED, numRuns: 200 },
     );
   });
 });

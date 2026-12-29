@@ -319,4 +319,56 @@ describe("verifyBundleIntegrity", () => {
     expect(result.verifiedAt).toBeTruthy();
     expect(new Date(result.verifiedAt).getTime()).not.toBeNaN();
   });
+
+  it("FAIL when unauthenticated chains are injected into globalStateHash.subsystems.chains (A06)", () => {
+    const bundle = createStateBundle(
+      makeLedgerSnapshot([100]),
+      makeRegistrumSnapshot(["s1"]),
+      makeEventHashes(2),
+    );
+
+    // Inject nested subsystems.chains into a chainless bundle without modifying
+    // top-level chainHashes, globalStateHash.hash, or bundleHash.
+    const forged: ExportableStateBundle = {
+      ...bundle,
+      globalStateHash: {
+        ...bundle.globalStateHash,
+        subsystems: {
+          ...bundle.globalStateHash.subsystems,
+          chains: { "eip155:1": "a".repeat(64) },
+        },
+      },
+    };
+
+    const result = verifyBundleIntegrity(forged);
+    expect(result.verdict).toBe("FAIL");
+    expect(result.discrepancies.some((d) => d.includes("Chain hashes mismatch"))).toBe(true);
+  });
+
+  it("FAIL when nested globalStateHash.subsystems.chains diverges from bundle.chainHashes (A06)", () => {
+    const chainHashes = { "eip155:1": "a".repeat(64) };
+    const bundle = createStateBundle(
+      makeLedgerSnapshot([100]),
+      makeRegistrumSnapshot(["s1"]),
+      makeEventHashes(2),
+      chainHashes,
+    );
+
+    // Tamper nested subsystems.chains to claim a different hash or extra chain
+    const forged: ExportableStateBundle = {
+      ...bundle,
+      globalStateHash: {
+        ...bundle.globalStateHash,
+        subsystems: {
+          ...bundle.globalStateHash.subsystems,
+          chains: { "eip155:1": "f".repeat(64), "xrpl:main": "e".repeat(64) },
+        },
+      },
+    };
+
+    const result = verifyBundleIntegrity(forged);
+    expect(result.verdict).toBe("FAIL");
+    expect(result.discrepancies.some((d) => d.includes('Chain hash mismatch for "eip155:1"'))).toBe(true);
+    expect(result.discrepancies.some((d) => d.includes('Chain hash mismatch for "xrpl:main"'))).toBe(true);
+  });
 });

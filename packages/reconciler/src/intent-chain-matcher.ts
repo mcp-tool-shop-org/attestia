@@ -22,15 +22,43 @@ import type {
   ReconcilableChainEvent,
 } from "./types.js";
 
+interface IndexedChainEvent {
+  readonly event: ReconcilableChainEvent;
+  readonly index: number;
+}
+
+function chainTxKey(chainId: string, txHash: string): string {
+  return `${chainId}\0${txHash}`;
+}
+
+function amountsMatchCrossDecimal(
+  expectedRaw: bigint,
+  expectedDecimals: number,
+  event: ReconcilableChainEvent,
+): boolean {
+  if (!/^-?\d+$/.test(event.amount)) return false;
+  const chainRaw = BigInt(event.amount);
+  if (expectedDecimals === event.decimals) {
+    return expectedRaw === chainRaw;
+  }
+  const maxDec = Math.max(expectedDecimals, event.decimals);
+  const eNorm = expectedRaw * 10n ** BigInt(maxDec - expectedDecimals);
+  const cNorm = chainRaw * 10n ** BigInt(maxDec - event.decimals);
+  return eNorm === cNorm;
+}
+
 export class IntentChainMatcher {
   /**
    * Match intents against on-chain events.
    *
    * Strategy:
-   * 1. Index chain events by txHash
-   * 2. For each executed intent with a txHash, find the matching chain event
+   * 1. Index chain events by `(chainId, txHash)` (with `txHash`-only fallback
+   *    when an intent omits `chainId`)
+   * 2. Track per-leg consumption by event index so multi-transfer transactions
+   *    never hide extra unauthorized legs and duplicate intents cannot reuse a
+   *    single transfer leg
    * 3. Compare amounts
-   * 4. Report mismatches and orphans
+   * 4. Emit an individual `missing-intent` finding for every unconsumed leg
    */
   match(
     intents: readonly ReconcilableIntent[],
@@ -38,14 +66,23 @@ export class IntentChainMatcher {
   ): readonly IntentChainMatch[] {
     const results: IntentChainMatch[] = [];
 
-    // Index chain events by txHash
-    const byTxHash = new Map<string, ReconcilableChainEvent[]>();
-    const matchedTxHashes = new Set<string>();
+    // Index chain events by (chainId, txHash) and by txHash fallback
+    const byChainAndTx = new Map<string, IndexedChainEvent[]>();
+    const byTxHash = new Map<string, IndexedChainEvent[]>();
+    const consumedIndices = new Set<number>();
 
-    for (const event of chainEvents) {
-      const list = byTxHash.get(event.txHash) ?? [];
-      list.push(event);
-      byTxHash.set(event.txHash, list);
+    for (let i = 0; i < chainEvents.length; i++) {
+      const event = chainEvents[i]!;
+      const indexed: IndexedChainEvent = { event, index: i };
+
+      const key = chainTxKey(event.chainId, event.txHash);
+      const chainList = byChainAndTx.get(key) ?? [];
+      chainList.push(indexed);
+      byChainAndTx.set(key, chainList);
+
+      const txList = byTxHash.get(event.txHash) ?? [];
+      txList.push(indexed);
+      byTxHash.set(event.txHash, txList);
     }
 
     // Match executed intents to chain events
@@ -53,11 +90,18 @@ export class IntentChainMatcher {
       // Only match intents that have been executed and have a txHash
       if (!intent.txHash) continue;
 
-      const events = byTxHash.get(intent.txHash);
+      const candidates =
+        intent.chainId !== undefined
+          ? byChainAndTx.get(chainTxKey(intent.chainId, intent.txHash))
+          : byTxHash.get(intent.txHash);
 
-      if (!events || events.length === 0) {
+      const unconsumed = candidates?.filter((c) => !consumedIndices.has(c.index)) ?? [];
+
+      if (unconsumed.length === 0) {
+        const chainSuffix =
+          intent.chainId !== undefined ? ` on chain ${intent.chainId}` : "";
         const msg =
-          `Intent ${intent.id} executed with txHash ${intent.txHash} but no on-chain event found`;
+          `Intent ${intent.id} executed with txHash ${intent.txHash}${chainSuffix} but no on-chain event found`;
         results.push({
           intentId: intent.id,
           txHash: intent.txHash,
@@ -72,26 +116,27 @@ export class IntentChainMatcher {
         continue;
       }
 
-      matchedTxHashes.add(intent.txHash);
-
       // Verify amount if both sides have one
       if (intent.amount) {
-        const matchingEvent = events.find(
-          (e) => e.symbol === intent.amount!.currency,
+        const intentRaw = parseAmount(intent.amount.amount, intent.amount.decimals);
+        const sameSymbol = unconsumed.filter(
+          (c) => c.event.symbol === intent.amount!.currency,
         );
 
-        if (!matchingEvent) {
+        if (sameSymbol.length === 0) {
+          const chosen = unconsumed[0]!;
+          consumedIndices.add(chosen.index);
           const expected = intent.amount.currency;
-          const actual = events[0]!.symbol;
+          const actual = chosen.event.symbol;
           const msg = `Currency mismatch: intent=${expected} chain=${actual}`;
           results.push({
             intentId: intent.id,
             txHash: intent.txHash,
-            chainId: events[0]!.chainId,
+            chainId: chosen.event.chainId,
             status: "amount-mismatch",
             intentAmount: intent.amount,
-            chainAmount: events[0]!.amount,
-            chainDecimals: events[0]!.decimals,
+            chainAmount: chosen.event.amount,
+            chainDecimals: chosen.event.decimals,
             discrepancies: [msg],
             structuredDiscrepancies: [
               makeDiscrepancy("CURRENCY_MISMATCH", "currency", msg, { expected, actual }),
@@ -100,15 +145,21 @@ export class IntentChainMatcher {
           continue;
         }
 
+        // Prefer an unconsumed same-symbol leg whose amount matches exactly
+        // (deterministic leg selection for batched multi-transfer transactions).
+        const chosen =
+          sameSymbol.find((c) =>
+            amountsMatchCrossDecimal(intentRaw, intent.amount!.decimals, c.event),
+          ) ?? sameSymbol[0]!;
+        consumedIndices.add(chosen.index);
+        const matchingEvent = chosen.event;
+
         // A-REC-003: chain amounts are untrusted strings. A malformed value would
         // make BigInt() throw a SyntaxError that, uncaught, aborts the WHOLE
         // reconciliation batch. Validate before converting; on failure flag this
         // single match and continue so one bad event cannot poison the batch.
         if (!/^-?\d+$/.test(matchingEvent.amount)) {
-          const expected = formatAmount(
-            parseAmount(intent.amount.amount, intent.amount.decimals),
-            intent.amount.decimals,
-          );
+          const expected = formatAmount(intentRaw, intent.amount.decimals);
           const actual = matchingEvent.amount;
           const msg =
             `Invalid chain amount: intent=${expected} ` +
@@ -129,7 +180,6 @@ export class IntentChainMatcher {
           continue;
         }
 
-        const intentRaw = parseAmount(intent.amount.amount, intent.amount.decimals);
         const chainRaw = BigInt(matchingEvent.amount);
 
         const discrepancies: string[] = [];
@@ -175,34 +225,31 @@ export class IntentChainMatcher {
           structuredDiscrepancies,
         });
       } else {
-        // Intent has no amount — just verify chain event exists
+        // Intent has no amount — consume one matching chain event leg
+        const chosen = unconsumed[0]!;
+        consumedIndices.add(chosen.index);
         results.push({
           intentId: intent.id,
           txHash: intent.txHash,
-          chainId: events[0]!.chainId,
+          chainId: chosen.event.chainId,
           status: "matched",
-          chainAmount: events[0]!.amount,
-          chainDecimals: events[0]!.decimals,
+          chainAmount: chosen.event.amount,
+          chainDecimals: chosen.event.decimals,
           discrepancies: [],
           structuredDiscrepancies: [],
         });
       }
     }
 
-    // Flag on-chain events that correspond to NO declared/approved intent.
-    // An unmatched chain transfer is an unauthorized withdrawal — fail-closed:
-    // it must surface as missing-intent (which the summary counts toward
-    // missingCount, flipping allReconciled to false), never silently ignored
-    // (D4-A-002). Dedup by txHash so events sharing a hash yield one finding,
-    // mirroring the txHash-indexed matching above.
-    const reportedOrphanTxHashes = new Set<string>();
-    for (const event of chainEvents) {
-      if (matchedTxHashes.has(event.txHash)) continue;
-      if (reportedOrphanTxHashes.has(event.txHash)) continue;
-      reportedOrphanTxHashes.add(event.txHash);
+    // Flag EVERY unconsumed on-chain transfer leg that corresponds to no
+    // declared/approved intent (per-leg tracking catches extra unauthorized
+    // transfers hidden inside a multi-transfer transaction).
+    for (let i = 0; i < chainEvents.length; i++) {
+      if (consumedIndices.has(i)) continue;
+      const event = chainEvents[i]!;
 
       const msg =
-        `Chain event ${event.txHash} (${event.amount} ${event.symbol}) has no matching intent`;
+        `Chain event ${event.txHash} on ${event.chainId} (${event.amount} ${event.symbol}) has no matching intent`;
       results.push({
         intentId: "", // no intent declared this transfer
         txHash: event.txHash,
