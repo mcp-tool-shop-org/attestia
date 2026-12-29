@@ -920,4 +920,99 @@ describe("appendAsync and FileSnapshotStore.saveAsync (A16)", () => {
     expect(snaps.loadAtVersion("vault", 2)?.state).toEqual({ v: 2 });
     expect(snaps.load("vault")?.state).toEqual({ v: 3 });
   });
+
+  it("appendAsync enforces empty-append, expectedVersion, stale-lock recovery, torn-tail repair, and external-advance detection", async () => {
+    const path = freshPath();
+    const store = new JsonlEventStore({ filePath: path });
+
+    // Empty append rejected
+    await expect(store.appendAsync("s1", [])).rejects.toThrow("Cannot append zero events");
+
+    // First append with no_stream succeeds, second no_stream and mismatched numeric expectedVersion fail
+    await store.appendAsync("s1", [makeEvent("first")], { expectedVersion: "no_stream" });
+    await expect(
+      store.appendAsync("s1", [makeEvent("dup")], { expectedVersion: "no_stream" }),
+    ).rejects.toThrow("already exists");
+    await expect(
+      store.appendAsync("s1", [makeEvent("bad-ver")], { expectedVersion: 99 }),
+    ).rejects.toThrow("expected 99");
+
+    // Stale lock held by dead PID is automatically broken in _acquireLockAsync
+    writeFileSync(path + ".lock", "2147480000", "utf-8");
+    const afterStale = await store.appendAsync("s1", [makeEvent("after-stale")], {
+      expectedVersion: 1,
+    });
+    expect(afterStale.toVersion).toBe(2);
+
+    // Torn-tail without trailing newline is repaired under appendAsync
+    const tornPath = freshPath();
+    const seed = new JsonlEventStore({ filePath: tornPath });
+    seed.append("s1", [makeEvent("seed")]);
+    writeFileSync(tornPath, '{"torn":true', { flag: "a" });
+    const tornStore = new JsonlEventStore({ filePath: tornPath });
+    const repaired = await tornStore.appendAsync("s1", [makeEvent("post-torn")]);
+    expect(repaired.toVersion).toBe(2);
+    expect(new JsonlEventStore({ filePath: tornPath }).verifyIntegrity().valid).toBe(true);
+
+    // External advance detection under appendAsync (grew externally)
+    const extPath = freshPath();
+    const staleWriter = new JsonlEventStore({ filePath: extPath });
+    const otherWriter = new JsonlEventStore({ filePath: extPath });
+    otherWriter.append("s1", [makeEvent("ext-1")]);
+    await expect(staleWriter.appendAsync("s1", [makeEvent("stale-1")])).rejects.toThrow(
+      "modified by another writer",
+    );
+
+    // External file removal detection under appendAsync
+    const gonePath = freshPath();
+    const goneStore = new JsonlEventStore({ filePath: gonePath });
+    await goneStore.appendAsync("s1", [makeEvent("initial")]);
+    unlinkSync(gonePath);
+    await expect(goneStore.appendAsync("s1", [makeEvent("after-delete")])).rejects.toThrow(
+      "disappeared",
+    );
+  });
+
+  it("verifyHeadIntegrity detects in-memory head tampering, missing hashes, and position/link drift", () => {
+    const path = freshPath();
+    const store = new JsonlEventStore({ filePath: path });
+    store.append("s1", makeEvents(2));
+
+    type MutableLog = Array<{
+      globalPosition: number;
+      hash?: string;
+      previousHash?: string;
+      event: { payload: Record<string, unknown> };
+    }>;
+    const log = (store as unknown as { _globalLog: MutableLog })._globalLog;
+
+    // Tampered payload
+    const origPayload = log[1]!.event.payload;
+    log[1]!.event.payload = { tampered: true };
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.event.payload = origPayload;
+
+    // Tampered previousHash
+    const origPrev = log[1]!.previousHash;
+    log[1]!.previousHash = "0".repeat(64);
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.previousHash = origPrev;
+
+    // Tampered hash vs watermark
+    const origHash = log[1]!.hash;
+    log[1]!.hash = "f".repeat(64);
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+
+    // Missing hash field
+    delete log[1]!.hash;
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.hash = origHash;
+
+    // Position mismatch
+    log[1]!.globalPosition = 999;
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.globalPosition = 2;
+
+    expect(store.verifyHeadIntegrity().valid).toBe(true);
+  });
 });

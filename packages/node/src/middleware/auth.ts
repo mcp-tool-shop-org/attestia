@@ -17,7 +17,7 @@
  * On failure, returns 400, 401, or 403.
  */
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, scryptSync, timingSafeEqual } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../types/api-contract.js";
 import type {
@@ -43,13 +43,35 @@ import {
 // API Key Identity Helpers (Non-Secret)
 // =============================================================================
 
+const API_KEY_ID_SALT = "attestia-api-key-id-v1";
+const API_KEY_ID_CACHE_MAX = 1024;
+const apiKeyIdentityCache = new Map<string, string>();
+
 /**
  * Derive a deterministic, non-reversible identifier for an API key secret so
  * raw API keys never enter `auth.identity`, audit logs, or funding-gate records.
+ *
+ * Uses `scryptSync` (memory-hard KDF) and memoizes the result in a bounded
+ * cache so request handling incurs zero per-request KDF overhead.
  */
 export function deriveApiKeyIdentity(apiKey: string): string {
-  const digest = createHash("sha256").update(apiKey, "utf8").digest("hex").slice(0, 16);
-  return `apikey:${digest}`;
+  const cached = apiKeyIdentityCache.get(apiKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const digest = scryptSync(apiKey, API_KEY_ID_SALT, 16, {
+    N: 16384,
+    r: 8,
+    p: 1,
+  })
+    .toString("hex")
+    .slice(0, 16);
+  const identity = `apikey:${digest}`;
+  if (apiKeyIdentityCache.size >= API_KEY_ID_CACHE_MAX) {
+    apiKeyIdentityCache.clear();
+  }
+  apiKeyIdentityCache.set(apiKey, identity);
+  return identity;
 }
 
 /**
@@ -110,6 +132,12 @@ export function authMiddleware(config: AuthConfig): MiddlewareHandler<AppEnv> {
   const replayStore = config.replayStore ?? createReplayStore();
   const signedMode: SignedRequestsMode = config.signedRequests ?? "optional";
   const ed25519Keys = config.ed25519Keys ?? new Map<string, Ed25519KeyRecord>();
+  // Precompute non-secret identities for all configured API keys at startup so
+  // hot-path request authentication performs an O(1) lookup with zero KDF cost.
+  const precomputedApiKeyIdentities = new Map<ApiKeyRecord, string>();
+  for (const record of config.apiKeys.values()) {
+    precomputedApiKeyIdentities.set(record, resolveApiKeyIdentity(record));
+  }
 
   return async (c, next) => {
     let auth: AuthContext | undefined;
@@ -208,7 +236,9 @@ export function authMiddleware(config: AuthConfig): MiddlewareHandler<AppEnv> {
         }
         auth = {
           type: "api-key",
-          identity: resolveApiKeyIdentity(record),
+          identity:
+            precomputedApiKeyIdentities.get(record) ??
+            resolveApiKeyIdentity(record),
           role: record.role,
           tenantId: record.tenantId,
         };

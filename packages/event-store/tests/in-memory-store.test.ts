@@ -596,4 +596,27 @@ describe("verifyHeadIntegrity (O(1) watermark)", () => {
     expect(store.verifyIntegrity().valid).toBe(false);
     expect(store.verifyHeadIntegrity().valid).toBe(false);
   });
+
+  it("fails closed on missing hash, hash watermark mismatch, and previousHash mismatch", () => {
+    const store = new InMemoryEventStore();
+    store.append("stream-1", makeEvents(2));
+
+    type MutableLog = Array<{ hash?: string; previousHash?: string }>;
+    const log = (store as unknown as { _globalLog: MutableLog })._globalLog;
+
+    const origPrev = log[1]!.previousHash;
+    log[1]!.previousHash = "0".repeat(64);
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.previousHash = origPrev;
+
+    const origHash = log[1]!.hash;
+    log[1]!.hash = "f".repeat(64);
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+
+    delete log[1]!.hash;
+    expect(store.verifyHeadIntegrity().valid).toBe(false);
+    log[1]!.hash = origHash;
+
+    expect(store.verifyHeadIntegrity().valid).toBe(true);
+  });
 });

@@ -352,6 +352,10 @@ describe("API key identity redaction (A15)", () => {
     expect(
       resolveApiKeyIdentity({ id: "same-as-secret", key: "same-as-secret", role: "viewer", tenantId: "t1" }),
     ).toBe(deriveApiKeyIdentity("same-as-secret"));
+
+    // Deterministic memoized KDF produces identical identity on repeat calls and distinct IDs for distinct keys
+    expect(deriveApiKeyIdentity(rawSecret)).toBe(body1.auth.identity);
+    expect(deriveApiKeyIdentity("different-secret-key")).not.toBe(body1.auth.identity);
   });
 
   it("viewer reading audit-logs and funding-gates never sees admin/operator raw API keys", async () => {

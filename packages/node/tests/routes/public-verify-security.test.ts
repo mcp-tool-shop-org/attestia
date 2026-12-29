@@ -375,5 +375,33 @@ describe("A35 — authoritative bundleHash binding & Ed25519 verifier auth", () 
     const b2 = (await res2.json()) as { data: { replaced: boolean; totalReports: number } };
     expect(b2.data.replaced).toBe(true);
     expect(b2.data.totalReports).toBe(1);
+
+    // Non-canonical JSON body on signed submission returns 400 BODY_NOT_CANONICAL
+    const nonCanonBody = '{ "z": 1, "a": 2 }';
+    const signedBadBody = signHttpRequest({
+      method: "POST",
+      path: "/public/v1/verify/submit-report",
+      actorId: "alice",
+      seedHex: aliceKeys.seedHex,
+      body: { z: 1, a: 2 },
+    });
+    const resNonCanon = await instance.app.request("/public/v1/verify/submit-report", {
+      method: "POST",
+      headers: signedBadBody.headers,
+      body: nonCanonBody,
+    });
+    expect(resNonCanon.status).toBe(400);
+
+    // Callback-form authoritativeBundleHash works identically
+    const fnApp = createTestApp({
+      rateLimitConfig: { rpm: 1000, burst: 1000 },
+      authoritativeBundleHash: () => AUTHORITATIVE_HASH,
+    });
+    expect(
+      (await submit(fnApp, report("v-fn", "PASS", { bundleHash: FORGED_HASH }))).status,
+    ).toBe(409);
+    expect(
+      (await submit(fnApp, report("v-fn", "PASS", { bundleHash: AUTHORITATIVE_HASH }))).status,
+    ).toBe(201);
   });
 });

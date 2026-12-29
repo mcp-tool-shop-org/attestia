@@ -563,4 +563,79 @@ describe("periodic checkpointing & JSONL tail replay (A16)", () => {
     expect(store.hasSnapshot("_manifest")).toBe(true);
     expect(store.hasSnapshot("treasury")).toBe(false);
   });
+
+  it("replays treasury execution/funding-gate tails after snapshot, supports persistent attest + dirty ledger/gov/treasury snapshots, and awaits in-flight flushes on flush/stop", async () => {
+    const s1 = makePersistentService();
+    await s1.initialize();
+
+    // Seed treasury payroll run (approved), distribution (approved), funding request (pending)
+    s1.registerPayee("tp-1", "Alice", "0xAlice");
+    s1.setPaySchedule("tp-1", [
+      { id: "base", name: "Base", type: "base", amount: USDC("1000"), recurring: true, taxable: true },
+    ]);
+    s1.createPayrollRun("tail-run", { start: "2026-01-01", end: "2026-01-31", label: "2026-Jan" });
+    s1.approvePayrollRun("tail-run");
+    s1.createDistribution("tail-dist", "Bonus", "fixed", USDC("100"), [
+      { payeeId: "tp-1", amount: USDC("100") },
+    ]);
+    s1.approveDistribution("tail-dist");
+    s1.submitFunding("tail-fund", "Server", USDC("50"), "requester-1");
+
+    // Take baseline snapshot so pre-execution treasury entities exist on disk
+    s1.snapshotAll();
+
+    // Now perform audited treasury executions + funding approval + persistent attest WITHOUT stop()
+    s1.executePayrollRun("tail-run");
+    s1.executeDistribution("tail-dist");
+    s1.approveFundingGate("tail-fund", "gatekeeper-1", "approved");
+    const report = s1.reconcile({
+      intents: [],
+      ledgerEntries: [],
+      chainEvents: [],
+    });
+    await s1.attest(report);
+    // listTrustedMerkleRoots materializes the dirty tree cleanly
+    expect(s1.listTrustedMerkleRoots()).toHaveLength(1);
+
+    // Hard crash -> s2 replays PAYROLL_EXECUTED, DISTRIBUTION_EXECUTED, FUNDING_GATE_APPROVED
+    const s2 = makePersistentService();
+    await s2.initialize();
+    expect(s2.getPayrollRun("tail-run").status).toBe("executed");
+    expect(s2.getDistribution("tail-dist")?.status).toBe("executed");
+    expect(s2.getFundingRequest("tail-fund").status).toBe("gate1-approved");
+
+    // Exercise _captureStreamState for ledger, treasury, governance, registrar + in-flight flush await on flush() and stop()
+    const s3 = new AttestiaService({
+      ownerId: "tenant-all-streams",
+      defaultCurrency: "USDC",
+      defaultDecimals: 6,
+      persistence: { dataDir, snapshotCadence: "periodic", snapshotIntervalEvents: 1 },
+    });
+    await s3.initialize();
+    s3.ledger.registerAccount({ id: "cash", type: "asset", name: "Cash" });
+    s3.ledger.registerAccount({ id: "rev", type: "income", name: "Revenue" });
+    s3.ledger.append([
+      { id: "l1", accountId: "cash", type: "debit", money: USDC("10"), timestamp: "2026-01-01T00:00:00Z", correlationId: "c1" },
+      { id: "l2", accountId: "rev", type: "credit", money: USDC("10"), timestamp: "2026-01-01T00:00:00Z", correlationId: "c1" },
+    ]);
+    s3.addSigner("rStreamSignerAAAAAAAAAAAAAAAAAAA1", "Lead", 1);
+    // Immediately call flush() while periodic async flush is in flight
+    await s3.flush();
+
+    s3.registerPayee("p2", "Bob", "0xBob");
+    s3.createPayrollRun("r2", { start: "2026-01-01", end: "2026-01-31", label: "Jan" });
+    s3.approvePayrollRun("r2");
+    s3.executePayrollRun("r2");
+    const rep2 = s3.reconcile({ intents: [], ledgerEntries: [], chainEvents: [] });
+    await s3.attest(rep2);
+    // Immediately call stop() while periodic async flush is in flight
+    await s3.stop();
+
+    const { snapshotBaseDir } = tenantPaths(dataDir, "tenant-all-streams");
+    const snapStore = new FileSnapshotStore(snapshotBaseDir);
+    expect(snapStore.hasSnapshot("ledger")).toBe(true);
+    expect(snapStore.hasSnapshot("governance")).toBe(true);
+    expect(snapStore.hasSnapshot("treasury")).toBe(true);
+    expect(snapStore.hasSnapshot("registrar")).toBe(true);
+  });
 });
