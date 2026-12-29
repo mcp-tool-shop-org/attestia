@@ -6,6 +6,24 @@ All notable changes to Attestia, organized by development phase.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-29
+
+### Added
+- **Node & SDK route parity (`@attestia/node`, `@attestia/sdk`):** Added `GET /api/v1/verify/hash` (documented in OpenAPI) matching `client.verify.stateHash()`, with real-boundary route contract tests across all SDK namespaces against `createApp()` ([#60](https://github.com/mcp-tool-shop-org/attestia/pull/60)).
+- **Non-secret API key identities (`@attestia/node`):** Added optional `ApiKeyRecord.id` and `deriveApiKeyIdentity()` / `resolveApiKeyIdentity()` so `auth.identity` records explicit non-secret IDs or deterministic `apikey:<16-hex-sha256>` digests rather than raw API key secrets ([#60](https://github.com/mcp-tool-shop-org/attestia/pull/60)).
+- **O(1) readiness integrity & non-blocking persistence (`@attestia/event-store`, `@attestia/node`):** Added `verifyHeadIntegrity()` for O(1) `GET /ready` watermarks, kernel `Atomics.wait` lock backoff + `appendAsync()` on `JsonlEventStore`, `FileSnapshotStore.saveAsync()`, and periodic single-flight async checkpoints with explicit `flush()`/`stop()` on `AttestiaService` ([#60](https://github.com/mcp-tool-shop-org/attestia/pull/60)).
+- **Trusted root anchoring & bounded portfolio concurrency (`@attestia/proof`, `@attestia/vault`, `@attestia/witness`):** Added optional `expectedRoot` anchoring to `verifyAttestationProof*`, `ObserveOptions.concurrency` bounded worker pool (default `8`) to `PortfolioObserver.observe()`, and fail-closed `validateXrplTxReceipt` + `XrplReceiptValidationError` ([#59](https://github.com/mcp-tool-shop-org/attestia/pull/59)).
+- **GHCR build provenance attestation & CI parity (`docker.yml`, `release.yml`, `pages.yml`):** Emits SLSA build provenance attestations on GHCR tag pushes via `actions/attest-build-provenance`, enforces `check-site-version.mjs`, `check-spdx.mjs`, `pnpm audit --prod --audit-level=high`, and `pnpm typecheck` in `release.yml`, and adds `npm audit --audit-level=high` to `pages.yml` ([#58](https://github.com/mcp-tool-shop-org/attestia/pull/58)).
+
+### Security
+- **Replay, idempotency, and consensus hardening (`@attestia/node`, `@attestia/verify`):** Eliminated concurrent Ed25519 replay TOCTOU windows via synchronous single-flight slots + atomic `ReplayStore.tryClaim()`, scoped `idempotencyMiddleware` keys by tenant + principal + method + path + `Idempotency-Key` with in-flight coalescing, bound `POST /public/v1/verify/submit-report` to the authoritative `bundleHash` with optional Ed25519 verifier provenance (`409`/`403`), scoped `/metrics` auth strictly to `/metrics`, and anchored `/proofs/verify` endpoints to historical trusted roots ([#60](https://github.com/mcp-tool-shop-org/attestia/pull/60)).
+- **Ledger, Merkle, chain observer, reconciler, and witness invariants (`@attestia/ledger`, `@attestia/proof`, `@attestia/verify`, `@attestia/chain-observer`, `@attestia/reconciler`, `@attestia/witness`):** Rejected mixed per-currency `decimals` with `LedgerError("CURRENCY_MISMATCH")`, hardened RFC 6962 `MerkleTree` level retention (`O(log N)` proofs) and `verifyProof` bounds/direction checks, reconciled `bundle.globalStateHash.subsystems.chains` against recomputed chain hashes, filtered unvalidated/failed XRPL & Solana transactions, indexed reconciler matchers by `(chainId, txHash)` with per-leg consumption, and deduplicated/key-bound witness quorum signers ([#59](https://github.com/mcp-tool-shop-org/attestia/pull/59)).
+- **Container & site supply chain (`packages/node/Dockerfile`, `docker-compose.tls.yml`, `site/`):** Switched `@attestia/node` container to non-root `USER node`, digest-pinned `caddy:2.9.1-alpine`, and cleared all 7 Starlight site dependency advisories to `0 vulnerabilities` ([#58](https://github.com/mcp-tool-shop-org/attestia/pull/58)).
+
+### Fixed
+- **WCAG 2.2 AA site accessibility (`site/`):** Scoped light/dark contrast tokens, keyboard-scrollable code regions, search override placement, and mobile reflow ([#58](https://github.com/mcp-tool-shop-org/attestia/pull/58)).
+- **Deterministic test suites & documentation alignment:** Pinned explicit seeds on all `fast-check` property/fuzz suites, replaced unseeded shuffle and real-timer HTTP retry sleeps with deterministic fake timers, guarded standalone `rippled` integration tests before collection, ratcheted V8 coverage gates (`80%`+ branch across `witness`, `chain-observer`, `node`), and reconciled root guides, RFC-009, package READMEs, and governance docs (`2,814` total tests) ([#57](https://github.com/mcp-tool-shop-org/attestia/pull/57), [#59](https://github.com/mcp-tool-shop-org/attestia/pull/59), [#60](https://github.com/mcp-tool-shop-org/attestia/pull/60)).
+
 ## [2.2.0] - 2026-12-16
 
 ### Added

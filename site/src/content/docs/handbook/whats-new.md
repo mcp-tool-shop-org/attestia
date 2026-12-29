@@ -5,7 +5,13 @@ sidebar:
   order: 5
 ---
 
-This page covers the 2.1–2.2 releases through **2.2.0**. The full list is in the repository's [CHANGELOG.md](https://github.com/mcp-tool-shop-org/attestia/blob/main/CHANGELOG.md).
+This page covers the 2.1–2.3 releases through **2.3.0**. The full list is in the repository's [CHANGELOG.md](https://github.com/mcp-tool-shop-org/attestia/blob/main/CHANGELOG.md).
+
+## 2.3.0: Security, invariant, durability, WCAG 2.2 AA & supply-chain hardening
+
+- **Node, event store & SDK hardening (`@attestia/node`, `@attestia/event-store`, `@attestia/sdk`):** Eliminated plaintext API key leakage (`ApiKeyRecord.id` / `apikey:<16-hex-sha256>`), concurrent Ed25519 replay TOCTOU windows, and cross-principal idempotency races; added `GET /api/v1/verify/hash` SDK parity, O(1) `verifyHeadIntegrity()` readiness watermarks, kernel `Atomics.wait` lock backoff + `appendAsync()` / periodic async checkpoints, and cached attestation Merkle trees anchored to historical trusted roots ([#60](https://github.com/mcp-tool-shop-org/attestia/pull/60)).
+- **Cryptographic, ledger & chain invariants (`@attestia/ledger`, `@attestia/proof`, `@attestia/verify`, `@attestia/chain-observer`, `@attestia/reconciler`, `@attestia/witness`, `@attestia/vault`):** Rejected mixed per-currency `decimals` (`LedgerError("CURRENCY_MISMATCH")`), added `O(log N)` Merkle level retention and `expectedRoot` anchoring, reconciled nested bundle chain hashes, filtered unvalidated/failed XRPL & Solana transactions, indexed reconciler matchers by `(chainId, txHash)`, added bounded-concurrency `PortfolioObserver.observe()`, and enforced fail-closed `validateXrplTxReceipt` + deduplicated witness quorum signers ([#59](https://github.com/mcp-tool-shop-org/attestia/pull/59)).
+- **WCAG 2.2 AA site, non-root container & GHCR provenance (`site/`, `packages/node/Dockerfile`, `.github/workflows/`):** Scoped light/dark contrast tokens, cleared all 7 Starlight site dependency advisories (`0 vulnerabilities`), switched the Node container to `USER node`, digest-pinned Caddy, emitted SLSA build provenance on GHCR tag pushes, and aligned root guides & RFC-009 with live code (`2,814` tests; [#57](https://github.com/mcp-tool-shop-org/attestia/pull/57), [#58](https://github.com/mcp-tool-shop-org/attestia/pull/58)).
 
 ## 2.2.0: Cognate event source & stored-event Merkle leaf hashing
 
