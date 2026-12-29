@@ -249,7 +249,7 @@ Each package's state machines need to rebuild from events.
 
 ### 10.2 — Integration Test Suite
 
-- [ ] Create `packages/e2e/` directory
+- [x] End-to-end payroll lifecycle pilot suite (`packages/node/tests/pilot/payroll-lifecycle.test.ts`)
 - [ ] Test: clean reconciliation flow
 - [ ] Test: mismatch detection
 - [ ] Test: registrum rejection halts pipeline

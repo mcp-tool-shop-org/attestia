@@ -159,9 +159,9 @@ This package is part of the Attestia monorepo with 13 sister packages:
 
 | Document | Description |
 |---|---|
-| [Architecture](../../docs/architecture.md) | System architecture overview |
-| [API Reference](../../docs/api.md) | Full API documentation |
-| [Verification Deep Dive](../../docs/verification.md) | How replay verification works |
+| [Architecture](../../ARCHITECTURE.md) | System architecture overview |
+| [Integration Guide](../../INTEGRATION_GUIDE.md) | API integration guide and examples |
+| [Verification Guide](../../VERIFICATION_GUIDE.md) | Step-by-step auditor replay verification guide |
 
 ## License
 

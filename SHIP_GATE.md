@@ -16,8 +16,8 @@
 
 ### Default safety posture
 
-- [ ] `[cli|mcp|desktop]` SKIP: private monorepo library — no CLI, MCP, or desktop component
-- [ ] `[cli|mcp|desktop]` SKIP: private monorepo library — no CLI, MCP, or desktop component
+- [ ] `[cli|mcp|desktop]` SKIP: library & HTTP service monorepo — no published CLI, MCP, or desktop component
+- [ ] `[cli|mcp|desktop]` SKIP: library & HTTP service monorepo — no published CLI, MCP, or desktop component
 - [ ] `[mcp]` SKIP: not an MCP server
 - [ ] `[mcp]` SKIP: not an MCP server
 
@@ -37,19 +37,19 @@
 - [x] `[all]` CHANGELOG.md (Keep a Changelog format) (2026-02-27)
 - [x] `[all]` LICENSE file present and repo states support status (2026-02-27)
 - [ ] `[cli]` SKIP: not a CLI tool
-- [ ] `[cli|mcp|desktop]` SKIP: private monorepo library — no CLI, MCP, or desktop component
+- [ ] `[cli|mcp|desktop]` SKIP: library & HTTP service monorepo — no published CLI, MCP, or desktop component
 - [ ] `[mcp]` SKIP: not an MCP server
 - [x] `[complex]` HANDBOOK.md: daily ops, warn/critical response, recovery procedures (2026-02-27)
 
 ## D. Shipping Hygiene
 
-- [x] `[all]` `verify` script exists (test + build + smoke in one command) (2026-02-27) — pnpm verify
-- [x] `[all]` Version in manifest matches git tag (2026-02-27)
-- [x] `[all]` Dependency scanning runs in CI (ecosystem-appropriate) (2026-05-28) — `pnpm audit --audit-level=high` step in ci.yml (Node 22 job); fails CI on high/critical advisories, non-blocking on registry outage
-- [ ] `[all]` SKIP: automated dependency-update mechanism — dependabot.yml prohibited by org CI rules unless explicitly requested
-- [ ] `[npm]` SKIP: private monorepo, not published to npm
-- [x] `[npm]` `engines.node` set · `[pypi]` `python_requires` set (2026-02-27) — >=22
-- [x] `[npm]` Lockfile committed · `[pypi]` Clean wheel + sdist build (2026-02-27)
+- [x] `[all]` `verify` script exists (test + build + smoke in one command) (2026-02-27) — `pnpm verify` (`pnpm build && pnpm typecheck && pnpm test`)
+- [x] `[all]` Version in manifest matches git tag (2026-02-27; verified in `.github/workflows/release.yml` and `scripts/check-site-version.mjs` at `v2.2.0`)
+- [x] `[all]` Dependency scanning runs in CI (ecosystem-appropriate) (2026-05-28) — `pnpm audit --prod --audit-level=high` step in `.github/workflows/ci.yml` (Node 22 job); fails CI on high/critical production advisories, non-blocking only on registry outage
+- [x] `[all]` Dependabot configured per org-wide Scorecard policy — `.github/dependabot.yml` covers `github-actions` (`/`), `npm` (`/` and `/site`), and `docker` (`/packages/node`) with `open-pull-requests-limit: 0` intentionally set so Dependabot security alerts remain active while routine version-update PRs are not auto-opened
+- [x] `[npm]` Published to npm — `@mcptoolshop/attestia` (`packages/attestia`, v2.2.0) publishes via OIDC Trusted Publishing (`npm publish --provenance --access public`) in `.github/workflows/release.yml`, followed by GitHub Release and GHCR container image (`.github/workflows/docker.yml`); the 14 internal `@attestia/*` packages remain private and are inlined into the bundle via `tsup`
+- [x] `[npm]` `engines.node` set · `[pypi]` `python_requires` set (2026-02-27) — `>=22`
+- [x] `[npm]` Lockfile committed · `[pypi]` Clean wheel + sdist build (2026-02-27) — `pnpm-lock.yaml` committed (`pnpm install --frozen-lockfile`)
 - [ ] `[vsix]` SKIP: not a VS Code extension
 - [ ] `[desktop]` SKIP: not a desktop application
 

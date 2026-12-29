@@ -93,8 +93,8 @@ Organization                    Attestia                      XRPL
 │                                                         │
 │  ┌──────────┐   ┌────────────────────────────────┐     │
 │  │  Client   │   │         Attestia Node           │     │
-│  │ (API key) │──>│                                 │     │
-│  └──────────┘   │  ┌────────┐  ┌──────────────┐  │     │
+│  │(Ed25519/ │──>│                                 │     │
+│  │ Key/JWT) │   │  ┌────────┐  ┌──────────────┐  │     │
 │                  │  │  Auth  │  │ Tenant       │  │     │
 │                  │  │  Gate  │──│ Registry     │  │     │
 │                  │  └────────┘  └──────────────┘  │     │
@@ -124,23 +124,26 @@ Organization                    Attestia                      XRPL
 
 ### Pattern 1: Single-Node (Default)
 
-One Attestia node serving one or more tenants. Suitable for small-to-medium organizations.
+One Attestia node serving one or more tenants. Suitable for small-to-medium organizations. For production internet-facing deployments, use `docker-compose.tls.yml` (which places Caddy TLS 1.2+/1.3 ingress in front of `attestia-node` on an `internal: true` Docker network):
 
 ```yaml
 services:
-  attestia:
-    image: attestia-node
+  attestia-node:
+    image: ghcr.io/mcp-tool-shop-org/attestia-node:latest
     ports: ["3000:3000"]
     volumes: [attestia-data:/app/data]
     environment:
+      NODE_ENV: production
       ATTESTIA_EVENTS_FILE: /app/data/events.jsonl
-      ATTESTIA_AUTH_MODE: api-key
+      ED25519_KEYS: "ops-signer:<43-char-base64url-pubkey>:admin:default"
+      SIGNED_REQUESTS_MODE: enforce
+      API_KEYS: "<viewer-key>:viewer:default"
 ```
 
-- Events: JSONL file on local volume
-- Auth: API key or JWT
+- Events: Durable JSONL file + snapshots when `ATTESTIA_EVENTS_FILE` is set (in-memory by default when unset)
+- Auth: Ed25519 signed HTTP requests (`attestia-request-v1` via `ED25519_KEYS` + `SIGNED_REQUESTS_MODE`), API keys (`API_KEYS`), and/or HS256 JWT (`JWT_SECRET`). Fails closed in `NODE_ENV=production` if no credentials are configured.
 - Witness: Optional XRPL connection
-- Monitoring: Prometheus `/metrics`
+- Monitoring: Prometheus `/metrics` (requires authentication whenever auth is configured in `main.ts`)
 
 ### Pattern 2: Multi-Tenant SaaS
 
@@ -187,9 +190,9 @@ The auditor uses:
 
 | Endpoint | Purpose |
 |----------|---------|
-| `GET /health` | Basic liveness check |
-| `GET /ready` | Deep readiness with per-subsystem status |
-| `GET /metrics` | Prometheus text format metrics |
+| `GET /health` | Basic liveness check (`{ "status": "ok", "timestamp": "..." }`) |
+| `GET /ready` | Deep readiness probe checking per-tenant event store integrity + writability; returns `{ "status": "ready" \| "not_ready", "timestamp": "..." }` by default (opt-in `exposeReadinessCounts: true` adds aggregate tenant counts; failing subsystem reasons are logged server-side and counted via `attestia_readiness_failures_total`) |
+| `GET /metrics` | Prometheus text format metrics (authenticated when `metricsAuth` is configured, as in `main.ts`) |
 
 ### Key Metrics
 
