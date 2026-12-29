@@ -156,7 +156,15 @@ describe("MultiSigSubmitter security (D3-A-002 / D3-A-004 / D3-A-003)", () => {
       LastLedgerSequence: 200,
     }));
     mockSubmitAndWait.mockResolvedValue({
-      result: { hash: "0xMultiSigTxHash", meta: { ledger_index: 42 }, ledger_index: 42 },
+      result: {
+        validated: true,
+        hash: "0xMultiSigTxHash",
+        TransactionType: "Payment",
+        Account: MASTER_ACCOUNT,
+        Destination: MASTER_ACCOUNT,
+        meta: { TransactionResult: "tesSUCCESS", ledger_index: 42 },
+        ledger_index: 42,
+      },
     });
     // Default: tx not found on-chain (pre-submit check).
     mockRequest.mockRejectedValue(new Error("txnNotFound"));
@@ -238,7 +246,17 @@ describe("MultiSigSubmitter security (D3-A-002 / D3-A-004 / D3-A-003)", () => {
       mockRequest.mockImplementation(async () => {
         existenceChecks += 1;
         if (existenceChecks === 1) throw new Error("txnNotFound"); // pre-submit, attempt 1
-        return { result: { validated: true, ledger_index: 999, hash: "fixed" } };
+        return {
+          result: {
+            validated: true,
+            ledger_index: 999,
+            hash: "combined_onchain_hash",
+            TransactionType: "Payment",
+            Account: MASTER_ACCOUNT,
+            Destination: MASTER_ACCOUNT,
+            meta: { TransactionResult: "tesSUCCESS", ledger_index: 999 },
+          },
+        };
       });
 
       const record = await submitter.submit(makePayload(), store.getCurrentPolicy());
@@ -260,7 +278,17 @@ describe("MultiSigSubmitter security (D3-A-002 / D3-A-004 / D3-A-003)", () => {
       const queriedHashes: unknown[] = [];
       mockRequest.mockImplementation(async (req: { transaction: string }) => {
         queriedHashes.push(req.transaction);
-        return { result: { validated: true, ledger_index: 555, hash: "already" } };
+        return {
+          result: {
+            validated: true,
+            ledger_index: 555,
+            hash: req.transaction,
+            TransactionType: "Payment",
+            Account: MASTER_ACCOUNT,
+            Destination: MASTER_ACCOUNT,
+            meta: { TransactionResult: "tesSUCCESS", ledger_index: 555 },
+          },
+        };
       });
 
       const record = await submitter.submit(makePayload(), store.getCurrentPolicy());

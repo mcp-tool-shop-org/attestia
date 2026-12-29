@@ -227,6 +227,7 @@ export class Reconciler {
     if (!scope) return entries;
     return entries.filter((e) => {
       if (scope.correlationId && e.correlationId !== scope.correlationId) return false;
+      if (scope.chainId && e.chainId !== undefined && e.chainId !== scope.chainId) return false;
       if (scope.from && e.timestamp < scope.from) return false;
       if (scope.to && e.timestamp > scope.to) return false;
       return true;

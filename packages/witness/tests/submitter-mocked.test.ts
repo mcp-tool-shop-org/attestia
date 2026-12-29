@@ -65,6 +65,18 @@ function makePayload(): AttestationPayload {
   );
 }
 
+function makeValidReceipt(overrides: Record<string, unknown> = {}) {
+  return {
+    validated: true,
+    hash: "TXHASH_ABC123",
+    TransactionType: "Payment",
+    Account: "rTestAccount",
+    Destination: "rTestAccount",
+    meta: { TransactionResult: "tesSUCCESS", ledger_index: 999 },
+    ...overrides,
+  };
+}
+
 function injectMockClientAndWallet(submitter: XrplSubmitter) {
   const mockClient = {
     connect: vi.fn().mockResolvedValue(undefined),
@@ -72,9 +84,7 @@ function injectMockClientAndWallet(submitter: XrplSubmitter) {
     isConnected: vi.fn().mockReturnValue(true),
     autofill: vi.fn().mockImplementation((tx: unknown) => tx),
     submitAndWait: vi.fn().mockResolvedValue({
-      result: {
-        meta: { ledger_index: 999 },
-      },
+      result: makeValidReceipt(),
     }),
     // Default: tx not found (first submission)
     request: vi.fn().mockRejectedValue(new Error("txnNotFound")),
@@ -134,37 +144,61 @@ describe("XrplSubmitter (mocked)", () => {
       const { mockClient } = injectMockClientAndWallet(submitter);
 
       mockClient.submitAndWait.mockResolvedValue({
-        result: {
-          meta: "tesSUCCESS", // string meta, not object
+        result: makeValidReceipt({
+          meta: { TransactionResult: "tesSUCCESS" },
           ledger_index: 555,
-        },
+        }),
       });
 
       const record = await submitter.submit(payload);
       expect(record.ledgerIndex).toBe(555);
     });
 
-    it("defaults to ledgerIndex 0 when neither meta nor result has it", async () => {
+    it("fails closed when neither meta nor result has a valid positive ledger_index (A07)", async () => {
       const payload = makePayload();
       const { mockClient } = injectMockClientAndWallet(submitter);
 
       mockClient.submitAndWait.mockResolvedValue({
-        result: {
-          meta: "tesSUCCESS",
-        },
+        result: makeValidReceipt({
+          meta: { TransactionResult: "tesSUCCESS" },
+          ledger_index: undefined,
+        }),
       });
 
-      const record = await submitter.submit(payload);
-      expect(record.ledgerIndex).toBe(0);
+      await expect(submitter.submit(payload)).rejects.toThrow(/ledger_index/);
     });
 
-    it("skips resubmission when tx is already confirmed on-chain", async () => {
+    it("fails closed when submitAndWait returns non-tesSUCCESS or unvalidated receipt (A07)", async () => {
+      const payload = makePayload();
+      const { mockClient } = injectMockClientAndWallet(submitter);
+
+      mockClient.submitAndWait.mockResolvedValueOnce({
+        result: makeValidReceipt({
+          meta: { TransactionResult: "tecUNFUNDED_PAYMENT", ledger_index: 999 },
+        }),
+      });
+
+      await expect(submitter.submit(payload)).rejects.toThrow(/tecUNFUNDED_PAYMENT/);
+      // Non-retryable receipt validation failure should not waste retry attempts
+      expect(mockClient.submitAndWait).toHaveBeenCalledTimes(1);
+
+      mockClient.submitAndWait.mockResolvedValueOnce({
+        result: makeValidReceipt({ validated: false }),
+      });
+
+      await expect(submitter.submit(payload)).rejects.toThrow(/not validated/);
+    });
+
+    it("skips resubmission when tx is already confirmed with tesSUCCESS on-chain", async () => {
       const payload = makePayload();
       const { mockClient } = injectMockClientAndWallet(submitter);
 
       // Simulate tx already confirmed
       mockClient.request.mockResolvedValue({
-        result: { validated: true, ledger_index: 777 },
+        result: makeValidReceipt({
+          ledger_index: 777,
+          meta: { TransactionResult: "tesSUCCESS", ledger_index: 777 },
+        }),
       });
 
       const record = await submitter.submit(payload);
@@ -172,6 +206,21 @@ describe("XrplSubmitter (mocked)", () => {
       // Should return the existing result without calling submitAndWait
       expect(record.ledgerIndex).toBe(777);
       expect(mockClient.submitAndWait).not.toHaveBeenCalled();
+    });
+
+    it("does NOT treat an existing failed on-chain tx as an idempotent success (A07)", async () => {
+      const payload = makePayload();
+      const { mockClient } = injectMockClientAndWallet(submitter);
+
+      mockClient.request.mockResolvedValue({
+        result: makeValidReceipt({
+          ledger_index: 777,
+          meta: { TransactionResult: "tecUNFUNDED_PAYMENT", ledger_index: 777 },
+        }),
+      });
+
+      await submitter.submit(payload);
+      expect(mockClient.submitAndWait).toHaveBeenCalledTimes(1);
     });
 
     it("proceeds with submission when tx is not found on-chain", async () => {

@@ -148,6 +148,60 @@ describe("PortfolioObserver", () => {
       // Should not throw, but position won't be included
       expect(result.nativePositions.length).toBe(0);
     });
+
+    it("executes balance RPCs concurrently within bounded concurrency and preserves input order (A36)", async () => {
+      let inFlight = 0;
+      let peakInFlight = 0;
+
+      // Register 6 chains with staggered delays (earlier chains finish later)
+      const delaysMs = [40, 10, 35, 5, 30, 15];
+      const addresses: WatchedAddress[] = [];
+      for (let i = 0; i < delaysMs.length; i++) {
+        const chainId = `eip155:${i + 1}`;
+        const delay = delaysMs[i]!;
+        addresses.push({ chainId, address: `0xAddr${i}` });
+
+        const obs = createMockObserver(chainId, String((i + 1) * 1000), "ETH", 18);
+        (obs.getBalance as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+          inFlight += 1;
+          peakInFlight = Math.max(peakInFlight, inFlight);
+          await new Promise((r) => setTimeout(r, delay));
+          inFlight -= 1;
+          if (i === 2) {
+            throw new Error("Chain 3 RPC down");
+          }
+          return {
+            chainId,
+            address: `0xAddr${i}`,
+            balance: String((i + 1) * 1000),
+            decimals: 18,
+            symbol: "ETH",
+            atBlock: 100,
+            observedAt: "2026-01-01T00:00:00.000Z",
+          } satisfies BalanceResult;
+        });
+        registry.register(obs);
+      }
+
+      portfolio = new PortfolioObserver(registry);
+      const result = await portfolio.observe("owner-parallel", addresses, { concurrency: 3 });
+
+      // Must actually run concurrently (> 1 in flight) AND respect the bound (<= 3)
+      expect(peakInFlight).toBeGreaterThan(1);
+      expect(peakInFlight).toBeLessThanOrEqual(3);
+
+      // Deterministic input ordering preserved despite out-of-order RPC completions
+      expect(result.nativePositions.map((p) => p.chainId)).toEqual([
+        "eip155:1",
+        "eip155:2",
+        "eip155:4",
+        "eip155:5",
+        "eip155:6",
+      ]);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]!.chainId).toBe("eip155:3");
+      expect(result.partial).toBe(true);
+    });
   });
 
   describe("observeToken", () => {

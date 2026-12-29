@@ -10,6 +10,7 @@
  */
 
 import type { TxHash, ChainId, Telemetry } from "@attestia/types";
+import { deriveAddress } from "xrpl";
 
 // =============================================================================
 // Attestation Payload
@@ -223,6 +224,233 @@ export interface WitnessConfig {
    * low-cardinality `attributes`. `record` MUST NOT throw.
    */
   readonly telemetry?: Telemetry;
+}
+
+// =============================================================================
+// Shared XRPL Receipt Validation (A07 / 5e43db5a)
+// =============================================================================
+
+/**
+ * Expected invariants for a validated XRPL witness transaction receipt.
+ */
+export interface XrplReceiptExpectations {
+  /** Expected witness account (enforces Account === expectedAccount && Destination === expectedAccount). */
+  readonly expectedAccount: string;
+  /** Optional expected ledger index (must match on-chain ledger_index when supplied). */
+  readonly expectedLedgerIndex?: number;
+  /** Optional expected transaction hash (must match on-chain hash when present on receipt). */
+  readonly expectedTxHash?: string;
+  /** Optional allowlist of expected multi-sig signer addresses. */
+  readonly expectedSigners?: readonly string[];
+}
+
+/**
+ * Structured result of validating an XRPL transaction receipt.
+ */
+export interface XrplReceiptValidationResult {
+  /** True iff every finality, execution, account, signer, and ledger binding check passed. */
+  readonly valid: boolean;
+  /** Validated ledger index (0 when missing/invalid). */
+  readonly ledgerIndex: number;
+  /** On-chain `meta.TransactionResult` when present. */
+  readonly transactionResult: string | undefined;
+  /** Discrepancy descriptions (empty when `valid === true`). */
+  readonly discrepancies: readonly string[];
+}
+
+/**
+ * Permanent error thrown when an XRPL submission returns an unvalidated,
+ * failed (`TransactionResult !== "tesSUCCESS"`), or mismatched receipt.
+ */
+export class XrplReceiptValidationError extends Error {
+  constructor(
+    public readonly discrepancies: readonly string[],
+    public readonly transactionResult?: string,
+  ) {
+    super(`XRPL receipt validation failed: ${discrepancies.join("; ")}`);
+    this.name = "XrplReceiptValidationError";
+  }
+}
+
+/**
+ * Shared fail-closed validator for XRPL transaction receipts used by
+ * `XrplVerifier`, `XrplSubmitter`, and `MultiSigSubmitter`.
+ *
+ * Enforces:
+ * 1. Finality (`validated === true`)
+ * 2. Execution success (`meta.TransactionResult === "tesSUCCESS"`)
+ * 3. Ledger binding (positive integer `ledger_index`, matching `expectedLedgerIndex` if supplied)
+ * 4. Transaction hash binding (when `expectedTxHash` and receipt hash are present)
+ * 5. Self-send witness Payment binding (`TransactionType === "Payment"`,
+ *    `Account === expectedAccount`, `Destination === expectedAccount`)
+ * 6. On-chain multi-sig `Signers` public-key-to-address binding (and allowlist if supplied)
+ */
+export function validateXrplTxReceipt(
+  rawResult: unknown,
+  expected: XrplReceiptExpectations,
+): XrplReceiptValidationResult {
+  const discrepancies: string[] = [];
+
+  if (typeof rawResult !== "object" || rawResult === null) {
+    return {
+      valid: false,
+      ledgerIndex: 0,
+      transactionResult: undefined,
+      discrepancies: ["Invalid XRPL transaction receipt: expected an object"],
+    };
+  }
+
+  const raw = rawResult as Record<string, unknown>;
+  const txFields =
+    typeof raw.tx_json === "object" && raw.tx_json !== null
+      ? (raw.tx_json as Record<string, unknown>)
+      : raw;
+
+  // 1. Finality check
+  if (raw.validated !== true) {
+    discrepancies.push("Transaction is not validated on-ledger (validated !== true)");
+  }
+
+  // 2. Execution result check
+  const rawMeta = raw.meta;
+  const meta =
+    typeof rawMeta === "object" && rawMeta !== null
+      ? (rawMeta as Record<string, unknown>)
+      : undefined;
+  const transactionResult =
+    typeof meta?.TransactionResult === "string"
+      ? meta.TransactionResult
+      : undefined;
+
+  if (!meta) {
+    discrepancies.push(
+      "Transaction metadata is missing or not an object (cannot verify tesSUCCESS)",
+    );
+  } else if (transactionResult !== "tesSUCCESS") {
+    discrepancies.push(
+      `Transaction did not succeed on-ledger: TransactionResult=${String(meta.TransactionResult)}`,
+    );
+  }
+
+  // 3. Ledger index binding
+  const rawLedgerIndex =
+    typeof raw.ledger_index === "number"
+      ? raw.ledger_index
+      : typeof meta?.ledger_index === "number"
+        ? meta.ledger_index
+        : undefined;
+
+  const ledgerIndex =
+    rawLedgerIndex !== undefined &&
+    Number.isInteger(rawLedgerIndex) &&
+    rawLedgerIndex > 0
+      ? rawLedgerIndex
+      : 0;
+
+  if (ledgerIndex === 0) {
+    discrepancies.push("Transaction receipt is missing a valid positive ledger_index");
+  } else if (
+    expected.expectedLedgerIndex !== undefined &&
+    ledgerIndex !== expected.expectedLedgerIndex
+  ) {
+    discrepancies.push(
+      `Ledger index mismatch: on-chain=${ledgerIndex} expected=${expected.expectedLedgerIndex}`,
+    );
+  }
+
+  // 4. Transaction hash binding (when present on the receipt)
+  const receiptHash =
+    typeof raw.hash === "string"
+      ? raw.hash
+      : typeof txFields.hash === "string"
+        ? txFields.hash
+        : undefined;
+  if (
+    expected.expectedTxHash !== undefined &&
+    receiptHash !== undefined &&
+    receiptHash !== expected.expectedTxHash
+  ) {
+    discrepancies.push(
+      `Transaction hash mismatch: on-chain=${receiptHash} expected=${expected.expectedTxHash}`,
+    );
+  }
+
+  // 5. Self-send witness Payment & account binding
+  if (txFields.TransactionType !== "Payment") {
+    discrepancies.push(
+      `Unexpected TransactionType: on-chain=${String(txFields.TransactionType)} expected=Payment`,
+    );
+  }
+  if (txFields.Account !== expected.expectedAccount) {
+    discrepancies.push(
+      `Witness account mismatch: on-chain Account=${String(txFields.Account)} expected=${expected.expectedAccount}`,
+    );
+  }
+  if (txFields.Destination !== expected.expectedAccount) {
+    discrepancies.push(
+      `Witness destination mismatch: on-chain Destination=${String(txFields.Destination)} expected=${expected.expectedAccount}`,
+    );
+  }
+
+  // 6. On-chain multi-sig Signers public-key-to-address binding
+  const rawSigners = txFields.Signers;
+  if (rawSigners !== undefined) {
+    if (!Array.isArray(rawSigners)) {
+      discrepancies.push("Malformed Signers field in transaction receipt");
+    } else {
+      const observedSigners = new Set<string>();
+      for (const entry of rawSigners) {
+        const signerObj =
+          typeof entry === "object" && entry !== null && "Signer" in entry
+            ? ((entry as { Signer?: unknown }).Signer as Record<string, unknown> | undefined)
+            : undefined;
+        const signerAccount = signerObj?.Account;
+        const signingPubKey = signerObj?.SigningPubKey;
+        if (typeof signerAccount !== "string" || signerAccount.length === 0) {
+          discrepancies.push("Malformed Signer entry missing Account");
+          continue;
+        }
+        if (typeof signingPubKey === "string" && signingPubKey.length > 0) {
+          try {
+            const derived = deriveAddress(signingPubKey);
+            if (derived !== signerAccount) {
+              discrepancies.push(
+                `On-chain Signer public key mismatch for ${signerAccount}: derives to ${derived}`,
+              );
+              continue;
+            }
+          } catch {
+            discrepancies.push(
+              `Invalid on-chain SigningPubKey for signer ${signerAccount}`,
+            );
+            continue;
+          }
+        }
+        observedSigners.add(signerAccount);
+      }
+
+      if (expected.expectedSigners !== undefined) {
+        const allowed = new Set(expected.expectedSigners);
+        if (observedSigners.size === 0) {
+          discrepancies.push("Expected on-chain Signers but none were valid");
+        }
+        for (const addr of observedSigners) {
+          if (!allowed.has(addr)) {
+            discrepancies.push(`Unauthorized on-chain signer: ${addr}`);
+          }
+        }
+      }
+    }
+  } else if (expected.expectedSigners !== undefined && expected.expectedSigners.length > 0) {
+    discrepancies.push("Expected multi-sig Signers in transaction receipt but field is absent");
+  }
+
+  return {
+    valid: discrepancies.length === 0,
+    ledgerIndex,
+    transactionResult,
+    discrepancies,
+  };
 }
 
 // =============================================================================

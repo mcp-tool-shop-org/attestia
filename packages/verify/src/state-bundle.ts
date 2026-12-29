@@ -175,6 +175,44 @@ export function verifyBundleIntegrity(
     );
   }
 
+  // Check 4: Authenticate nested globalStateHash.subsystems.chains against
+  // recomputedGlobalHash.subsystems.chains (derived from bundle.chainHashes).
+  // Prevents injecting unauthenticated chain hashes into a chainless bundle or
+  // mutating nested chain claims to bypass strict-mode verification.
+  const claimedChains = bundle.globalStateHash.subsystems.chains;
+  const recomputedChains = recomputedGlobalHash.subsystems.chains;
+  const hasClaimedChains =
+    claimedChains !== undefined && Object.keys(claimedChains).length > 0;
+  const hasRecomputedChains =
+    recomputedChains !== undefined && Object.keys(recomputedChains).length > 0;
+
+  if (claimedChains !== undefined && !hasRecomputedChains) {
+    discrepancies.push(
+      `Chain hashes mismatch: bundle globalStateHash.subsystems.chains is present ` +
+        `(${Object.keys(claimedChains).length} entries) but bundle.chainHashes is absent or empty`,
+    );
+  } else if (!hasClaimedChains && hasRecomputedChains) {
+    discrepancies.push(
+      `Chain hashes mismatch: bundle.chainHashes has ${Object.keys(recomputedChains!).length} ` +
+        `entries but globalStateHash.subsystems.chains is missing or empty`,
+    );
+  } else if (hasClaimedChains && hasRecomputedChains) {
+    const allChainIds = new Set<string>([
+      ...Object.keys(claimedChains!),
+      ...Object.keys(recomputedChains!),
+    ]);
+    for (const chainId of [...allChainIds].sort()) {
+      const claimedHash = claimedChains![chainId];
+      const recomputedHash = recomputedChains![chainId];
+      if (claimedHash !== recomputedHash) {
+        discrepancies.push(
+          `Chain hash mismatch for "${chainId}": bundle subsystems.chains says ` +
+            `${String(claimedHash)}, expected ${String(recomputedHash)}`,
+        );
+      }
+    }
+  }
+
   return {
     verdict: discrepancies.length === 0 ? "PASS" : "FAIL",
     bundleHashValid,

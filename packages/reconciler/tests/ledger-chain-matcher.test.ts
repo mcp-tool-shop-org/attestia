@@ -417,4 +417,163 @@ describe("LedgerChainMatcher", () => {
       expect(matches[0]!.status).toBe("matched");
     });
   });
+
+  describe("cross-chain and multi-transfer leg tracking (A28 / 5ad50f91)", () => {
+    it("does NOT match a ledger entry with chainId to a transfer on a different chain", () => {
+      const entries: ReconcilableLedgerEntry[] = [
+        {
+          id: "entry-eth",
+          accountId: "acct-1",
+          type: "debit",
+          money: usdc("100.000000"),
+          timestamp: "2024-01-01T00:00:00Z",
+          chainId: "eip155:1",
+          txHash: "0xcollision",
+          correlationId: "corr-eth",
+        },
+      ];
+      const events: ReconcilableChainEvent[] = [
+        {
+          chainId: "eip155:8453", // Different chain!
+          txHash: "0xcollision",
+          from: "0xsender",
+          to: "0xreceiver",
+          amount: "100000000",
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      const results = matcher.match(entries, events);
+      expect(results.some((r) => r.status === "missing-chain" && r.chainId === "eip155:1")).toBe(true);
+      expect(results.some((r) => r.status === "missing-ledger" && r.chainId === "eip155:8453")).toBe(true);
+      expect(results.some((r) => r.status === "matched")).toBe(false);
+    });
+
+    it("detects an extra unauthorized leg in a multi-transfer tx even for a double-entry pair", () => {
+      const entries: ReconcilableLedgerEntry[] = [
+        {
+          id: "e-debit",
+          accountId: "expense",
+          type: "debit",
+          money: usdc("100.000000"),
+          timestamp: "2024-01-01T00:00:00Z",
+          chainId: "eip155:1",
+          txHash: "0xmultileg",
+          correlationId: "corr-1",
+        },
+        {
+          id: "e-credit",
+          accountId: "cash",
+          type: "credit",
+          money: usdc("100.000000"),
+          timestamp: "2024-01-01T00:00:00Z",
+          chainId: "eip155:1",
+          txHash: "0xmultileg",
+          correlationId: "corr-1",
+        },
+      ];
+      const events: ReconcilableChainEvent[] = [
+        {
+          chainId: "eip155:1",
+          txHash: "0xmultileg",
+          from: "0xtreasury",
+          to: "0xvendor",
+          amount: "100000000", // Authorized leg
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:00Z",
+        },
+        {
+          chainId: "eip155:1",
+          txHash: "0xmultileg",
+          from: "0xtreasury",
+          to: "0xattacker",
+          amount: "100000000", // Unauthorized second leg with identical symbol & amount!
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      const results = matcher.match(entries, events);
+      const matched = results.filter((r) => r.status === "matched");
+      const missingLedger = results.filter((r) => r.status === "missing-ledger");
+      expect(matched).toHaveLength(2); // debit + credit paired to leg 0
+      expect(missingLedger).toHaveLength(1); // unauthorized leg 1 surfaced!
+      expect(missingLedger[0]!.chainAmount).toBe("100000000");
+    });
+
+    it("reconciles two distinct double-entry transactions batched in one txHash cleanly", () => {
+      const entries: ReconcilableLedgerEntry[] = [
+        {
+          id: "e1-d",
+          accountId: "expense",
+          type: "debit",
+          money: usdc("100.000000"),
+          timestamp: "2024-01-01T00:00:00Z",
+          chainId: "eip155:1",
+          txHash: "0xbatch2",
+          correlationId: "corr-a",
+        },
+        {
+          id: "e1-c",
+          accountId: "cash",
+          type: "credit",
+          money: usdc("100.000000"),
+          timestamp: "2024-01-01T00:00:00Z",
+          chainId: "eip155:1",
+          txHash: "0xbatch2",
+          correlationId: "corr-a",
+        },
+        {
+          id: "e2-d",
+          accountId: "expense",
+          type: "debit",
+          money: usdc("250.000000"),
+          timestamp: "2024-01-01T00:00:00Z",
+          chainId: "eip155:1",
+          txHash: "0xbatch2",
+          correlationId: "corr-b",
+        },
+        {
+          id: "e2-c",
+          accountId: "cash",
+          type: "credit",
+          money: usdc("250.000000"),
+          timestamp: "2024-01-01T00:00:00Z",
+          chainId: "eip155:1",
+          txHash: "0xbatch2",
+          correlationId: "corr-b",
+        },
+      ];
+      const events: ReconcilableChainEvent[] = [
+        {
+          chainId: "eip155:1",
+          txHash: "0xbatch2",
+          from: "0xtreasury",
+          to: "0xvendor2",
+          amount: "250000000", // Intentionally reversed order vs entries
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:00Z",
+        },
+        {
+          chainId: "eip155:1",
+          txHash: "0xbatch2",
+          from: "0xtreasury",
+          to: "0xvendor1",
+          amount: "100000000",
+          decimals: 6,
+          symbol: "USDC",
+          timestamp: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      const results = matcher.match(entries, events);
+      expect(results).toHaveLength(4);
+      expect(results.every((r) => r.status === "matched")).toBe(true);
+    });
+  });
 });

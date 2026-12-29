@@ -22,15 +22,59 @@ import type {
   ReconcilableChainEvent,
 } from "./types.js";
 
+interface IndexedChainEvent {
+  readonly event: ReconcilableChainEvent;
+  readonly index: number;
+}
+
+function chainTxKey(chainId: string, txHash: string): string {
+  return `${chainId}\0${txHash}`;
+}
+
+function doubleEntryPairKey(
+  entry: ReconcilableLedgerEntry,
+  side: "debit" | "credit",
+): string {
+  return [
+    entry.correlationId,
+    entry.chainId ?? "",
+    entry.txHash ?? "",
+    entry.money.currency,
+    entry.money.amount,
+    String(entry.money.decimals),
+    side,
+  ].join("\0");
+}
+
+function amountsMatchCrossDecimal(
+  expectedRaw: bigint,
+  expectedDecimals: number,
+  event: ReconcilableChainEvent,
+): boolean {
+  if (!/^-?\d+$/.test(event.amount)) return false;
+  const chainRaw = BigInt(event.amount);
+  if (expectedDecimals === event.decimals) {
+    return expectedRaw === chainRaw;
+  }
+  const maxDec = Math.max(expectedDecimals, event.decimals);
+  const eNorm = expectedRaw * 10n ** BigInt(maxDec - expectedDecimals);
+  const cNorm = chainRaw * 10n ** BigInt(maxDec - event.decimals);
+  return eNorm === cNorm;
+}
+
 export class LedgerChainMatcher {
   /**
    * Match ledger entries against on-chain events.
    *
    * Strategy:
-   * 1. Index chain events by txHash
-   * 2. For each ledger entry with a txHash, find the matching chain event
+   * 1. Index chain events by `(chainId, txHash)` (with `txHash`-only fallback
+   *    when a ledger entry omits `chainId`)
+   * 2. Track per-leg consumption by event index while allowing paired
+   *    debit/credit double-entry legs sharing the same correlationId, tx, and
+   *    money to reference their single underlying transfer leg without consuming
+   *    additional unauthorized transfers in the same transaction
    * 3. Compare amounts (converting chain amounts from raw to same decimal basis)
-   * 4. Report mismatches and orphans
+   * 4. Emit an individual `missing-ledger` finding for every unconsumed leg
    */
   match(
     ledgerEntries: readonly ReconcilableLedgerEntry[],
@@ -38,57 +82,106 @@ export class LedgerChainMatcher {
   ): readonly LedgerChainMatch[] {
     const results: LedgerChainMatch[] = [];
 
-    // Index chain events by txHash
-    const byTxHash = new Map<string, ReconcilableChainEvent[]>();
-    const matchedTxHashes = new Set<string>();
+    // Index chain events by (chainId, txHash) and by txHash fallback
+    const byChainAndTx = new Map<string, IndexedChainEvent[]>();
+    const byTxHash = new Map<string, IndexedChainEvent[]>();
+    const consumedIndices = new Set<number>();
+    // Maps a double-entry leg signature to event indices already consumed by
+    // one side (debit/credit) so the offsetting leg of the same transaction
+    // reuses that same transfer leg instead of consuming an extra transfer.
+    const pairedLegPool = new Map<string, number[]>();
 
-    for (const event of chainEvents) {
-      const list = byTxHash.get(event.txHash) ?? [];
-      list.push(event);
-      byTxHash.set(event.txHash, list);
+    for (let i = 0; i < chainEvents.length; i++) {
+      const event = chainEvents[i]!;
+      const indexed: IndexedChainEvent = { event, index: i };
+
+      const key = chainTxKey(event.chainId, event.txHash);
+      const chainList = byChainAndTx.get(key) ?? [];
+      chainList.push(indexed);
+      byChainAndTx.set(key, chainList);
+
+      const txList = byTxHash.get(event.txHash) ?? [];
+      txList.push(indexed);
+      byTxHash.set(event.txHash, txList);
     }
 
     // Match ledger entries to chain events
     for (const entry of ledgerEntries) {
       if (!entry.txHash) continue; // Only match entries that reference a chain tx
 
-      const events = byTxHash.get(entry.txHash);
+      const oppositeSide = entry.type === "debit" ? "credit" : "debit";
+      const oppositePool = pairedLegPool.get(doubleEntryPairKey(entry, oppositeSide));
+      let chosen: IndexedChainEvent | undefined;
+      let pairedWithOpposite = false;
 
-      if (!events || events.length === 0) {
-        const msg =
-          `Ledger entry ${entry.id} references txHash ${entry.txHash} but no on-chain event found`;
-        results.push({
-          correlationId: entry.correlationId,
-          txHash: entry.txHash,
-          status: "missing-chain",
-          ledgerAmount: entry.money,
-          discrepancies: [msg],
-          structuredDiscrepancies: [
-            makeDiscrepancy("MISSING_CHAIN", "presence", msg),
-          ],
-        });
-        continue;
+      if (oppositePool && oppositePool.length > 0) {
+        const sharedIndex = oppositePool.shift()!;
+        chosen = { event: chainEvents[sharedIndex]!, index: sharedIndex };
+        pairedWithOpposite = true;
       }
 
-      matchedTxHashes.add(entry.txHash);
+      if (!chosen) {
+        const candidates =
+          entry.chainId !== undefined
+            ? byChainAndTx.get(chainTxKey(entry.chainId, entry.txHash))
+            : byTxHash.get(entry.txHash);
 
-      // Find the event that matches the same currency/symbol
-      const matchingEvent = events.find(
-        (e) => e.symbol === entry.money.currency,
-      );
+        const unconsumed = candidates?.filter((c) => !consumedIndices.has(c.index)) ?? [];
 
-      if (!matchingEvent) {
+        if (unconsumed.length === 0) {
+          const chainSuffix =
+            entry.chainId !== undefined ? ` on chain ${entry.chainId}` : "";
+          const msg =
+            `Ledger entry ${entry.id} references txHash ${entry.txHash}${chainSuffix} but no on-chain event found`;
+          results.push({
+            correlationId: entry.correlationId,
+            txHash: entry.txHash,
+            ...(entry.chainId !== undefined ? { chainId: entry.chainId } : {}),
+            status: "missing-chain",
+            ledgerAmount: entry.money,
+            discrepancies: [msg],
+            structuredDiscrepancies: [
+              makeDiscrepancy("MISSING_CHAIN", "presence", msg),
+            ],
+          });
+          continue;
+        }
+
+        const ledgerRaw = parseAmount(entry.money.amount, entry.money.decimals);
+        const sameSymbol = unconsumed.filter(
+          (c) => c.event.symbol === entry.money.currency,
+        );
+
+        if (sameSymbol.length === 0) {
+          chosen = unconsumed[0]!;
+        } else {
+          chosen =
+            sameSymbol.find((c) =>
+              amountsMatchCrossDecimal(ledgerRaw, entry.money.decimals, c.event),
+            ) ?? sameSymbol[0]!;
+        }
+
+        consumedIndices.add(chosen.index);
+        const ownKey = doubleEntryPairKey(entry, entry.type);
+        const ownPool = pairedLegPool.get(ownKey) ?? [];
+        ownPool.push(chosen.index);
+        pairedLegPool.set(ownKey, ownPool);
+      }
+
+      const matchingEvent = chosen.event;
+
+      if (matchingEvent.symbol !== entry.money.currency) {
         const expected = entry.money.currency;
-        const actual = events[0]!.symbol;
+        const actual = matchingEvent.symbol;
         const msg = `Currency mismatch: ledger=${expected} chain=${actual}`;
         results.push({
           correlationId: entry.correlationId,
           txHash: entry.txHash,
-          chainId: events[0]!.chainId,
+          chainId: matchingEvent.chainId,
           status: "amount-mismatch",
           ledgerAmount: entry.money,
-          chainAmount: events[0]!.amount,
-          chainDecimals: events[0]!.decimals,
+          chainAmount: matchingEvent.amount,
+          chainDecimals: matchingEvent.decimals,
           discrepancies: [msg],
           structuredDiscrepancies: [
             makeDiscrepancy("CURRENCY_MISMATCH", "currency", msg, { expected, actual }),
@@ -169,6 +262,7 @@ export class LedgerChainMatcher {
         }
       }
 
+      void pairedWithOpposite;
       results.push({
         correlationId: entry.correlationId,
         txHash: entry.txHash,
@@ -182,23 +276,24 @@ export class LedgerChainMatcher {
       });
     }
 
-    // Find unmatched chain events (no ledger entry references them)
-    for (const event of chainEvents) {
-      if (!matchedTxHashes.has(event.txHash)) {
-        const msg = `On-chain event ${event.txHash} has no matching ledger entry`;
-        results.push({
-          correlationId: `unmatched:${event.txHash}`,
-          txHash: event.txHash,
-          chainId: event.chainId,
-          status: "missing-ledger",
-          chainAmount: event.amount,
-          chainDecimals: event.decimals,
-          discrepancies: [msg],
-          structuredDiscrepancies: [
-            makeDiscrepancy("MISSING_LEDGER", "presence", msg),
-          ],
-        });
-      }
+    // Find every unconsumed on-chain transfer leg (no ledger entry references it)
+    for (let i = 0; i < chainEvents.length; i++) {
+      if (consumedIndices.has(i)) continue;
+      const event = chainEvents[i]!;
+      const msg =
+        `On-chain event ${event.txHash} on ${event.chainId} (${event.amount} ${event.symbol}) has no matching ledger entry`;
+      results.push({
+        correlationId: `unmatched:${event.chainId}:${event.txHash}:${i}`,
+        txHash: event.txHash,
+        chainId: event.chainId,
+        status: "missing-ledger",
+        chainAmount: event.amount,
+        chainDecimals: event.decimals,
+        discrepancies: [msg],
+        structuredDiscrepancies: [
+          makeDiscrepancy("MISSING_LEDGER", "presence", msg),
+        ],
+      });
     }
 
     return results;

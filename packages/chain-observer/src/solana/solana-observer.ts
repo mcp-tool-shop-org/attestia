@@ -288,10 +288,15 @@ export class SolanaObserver implements ChainObserver {
     const now = new Date().toISOString();
 
     for (let i = 0; i < transactions.length; i++) {
-      const tx = transactions[i];
-      if (!tx) continue;
-
       const sig = signatures[i]!;
+      // Fail closed: skip failed transactions flagged at the signature level.
+      if (sig.err !== undefined && sig.err !== null) continue;
+
+      const tx = transactions[i];
+      // Fail closed: only emit transfers from transactions whose execution
+      // metadata explicitly reports success (`meta.err === null`).
+      if (!tx || !tx.meta || tx.meta.err !== null) continue;
+
       const transferEvents = this.extractTransfers(tx, sig.signature, query, now);
       events.push(...transferEvents);
     }

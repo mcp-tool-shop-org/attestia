@@ -212,7 +212,7 @@ describe("SolanaObserver RPC resilience", () => {
               }],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
       ]);
 
@@ -245,7 +245,7 @@ describe("SolanaObserver RPC resilience", () => {
               }],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
       ]);
 

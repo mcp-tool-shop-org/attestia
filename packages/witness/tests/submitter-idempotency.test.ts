@@ -119,7 +119,17 @@ describe("XrplSubmitter idempotency under retry (D3-A-001)", () => {
       // Subsequent checks: the originally-signed tx is now validated.
       // Crucially this must be queried with the SAME hash that was first signed.
       expect(req.transaction).toBe(signCalls[0]);
-      return { result: { validated: true, ledger_index: 888, hash: req.transaction } };
+      return {
+        result: {
+          validated: true,
+          ledger_index: 888,
+          hash: req.transaction,
+          TransactionType: "Payment",
+          Account: "rTestAccount",
+          Destination: "rTestAccount",
+          meta: { TransactionResult: "tesSUCCESS", ledger_index: 888 },
+        },
+      };
     });
 
     (submitter as unknown as { client: unknown }).client = mockClient;

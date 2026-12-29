@@ -30,7 +30,7 @@
  */
 
 import { createHash } from "node:crypto";
-import type { MerkleNode, MerkleProof, MerkleProofStep } from "./types.js";
+import type { MerkleProof, MerkleProofStep, SiblingDirection } from "./types.js";
 
 // =============================================================================
 // Domain Separation Tags (RFC 6962-style)
@@ -90,23 +90,31 @@ function hashPair(left: string, right: string): string {
 }
 
 /**
- * Build a Merkle tree from a layer of nodes (bottom-up).
- * Returns the root node.
+ * Build all Merkle tree levels bottom-up from pre-hashed leaves.
+ *
+ * `levels[0]` holds the 0x00-tagged leaf digests; each subsequent layer pairs
+ * adjacent hashes with the 0x01 internal-node tag, promoting any unpaired
+ * trailing node unchanged per RFC 6962 (defeating CVE-2012-2459).
+ * `levels[levels.length - 1]` holds `[rootHash]`.
+ *
+ * Retaining all levels allows {@link MerkleTree.getProof} to extract sibling
+ * paths in O(log N) time with zero additional hashing.
  */
-function buildTree(leaves: readonly string[]): MerkleNode | null {
+function buildLevels(leaves: readonly string[]): readonly (readonly string[])[] {
   if (leaves.length === 0) {
-    return null;
+    return [];
   }
 
-  // Create leaf nodes — apply the leaf domain-separation tag so leaf
-  // digests can never collide with internal-node digests.
-  let currentLevel: MerkleNode[] = leaves.map((hash) => ({
-    hash: hashLeaf(hash),
-  }));
+  const levels: string[][] = [];
+
+  // Level 0: apply the leaf domain-separation tag so leaf digests can never
+  // collide with internal-node digests.
+  let currentLevel: string[] = leaves.map(hashLeaf);
+  levels.push(currentLevel);
 
   // Build tree bottom-up
   while (currentLevel.length > 1) {
-    const nextLevel: MerkleNode[] = [];
+    const nextLevel: string[] = [];
 
     for (let i = 0; i < currentLevel.length; i += 2) {
       const left = currentLevel[i]!;
@@ -121,18 +129,74 @@ function buildTree(leaves: readonly string[]): MerkleNode | null {
       }
 
       const right = currentLevel[i + 1]!;
-      const parentHash = hashPair(left.hash, right.hash);
-      nextLevel.push({
-        hash: parentHash,
-        left,
-        right,
-      });
+      nextLevel.push(hashPair(left, right));
     }
 
+    levels.push(nextLevel);
     currentLevel = nextLevel;
   }
 
-  return currentLevel[0] ?? null;
+  return levels;
+}
+
+/**
+ * Validate that `leafIndex` and `siblings` directions are mutually consistent
+ * under RFC 6962 odd-node promotion semantics.
+ *
+ * Exact characterization (necessary and sufficient for any tree size N > leafIndex):
+ * - Every step direction must be strictly `"left"` or `"right"`.
+ * - A node is promoted (emitting no sibling step) ONLY when it is the rightmost
+ *   node on its level and has an even index (bit 0). Once rightmost, it stays
+ *   rightmost on every higher level up to the root and can NEVER have a `"right"`
+ *   sibling again.
+ * - Therefore, no promotion occurred at any level up to and including the last
+ *   `"right"` step (`lastRightIndex`): every step `0..lastRightIndex` must match
+ *   bit `i` of `leafIndex` (`1` -> `"left"`, `0` -> `"right"`).
+ * - Every step after `lastRightIndex` is `"left"` and must correspond 1-to-1
+ *   with the remaining `1`-bits in `leafIndex >> (lastRightIndex + 1)`.
+ */
+function isValidPathForLeafIndex(
+  leafIndex: number,
+  siblings: readonly MerkleProofStep[],
+): boolean {
+  if (
+    typeof leafIndex !== "number" ||
+    !Number.isSafeInteger(leafIndex) ||
+    leafIndex < 0
+  ) {
+    return false;
+  }
+
+  let lastRightIndex = -1;
+  for (let i = 0; i < siblings.length; i++) {
+    const dir = siblings[i]!.direction;
+    if (dir !== "left" && dir !== "right") {
+      return false;
+    }
+    if (dir === "right") {
+      lastRightIndex = i;
+    }
+  }
+
+  let idx = BigInt(leafIndex);
+  for (let i = 0; i <= lastRightIndex; i++) {
+    const expectedDir: SiblingDirection = (idx & 1n) === 1n ? "left" : "right";
+    if (siblings[i]!.direction !== expectedDir) {
+      return false;
+    }
+    idx >>= 1n;
+  }
+
+  const remainingLeftSteps = siblings.length - (lastRightIndex + 1);
+  let popcount = 0;
+  while (idx > 0n) {
+    if ((idx & 1n) === 1n) {
+      popcount += 1;
+    }
+    idx >>= 1n;
+  }
+
+  return popcount === remainingLeftSteps;
 }
 
 // =============================================================================
@@ -151,12 +215,15 @@ function buildTree(leaves: readonly string[]): MerkleNode | null {
  * ```
  */
 export class MerkleTree {
-  private readonly root: MerkleNode | null;
+  private readonly levels: readonly (readonly string[])[];
+  private readonly rootHash: string | null;
   private readonly leaves: readonly string[];
 
   private constructor(leaves: readonly string[]) {
-    this.leaves = leaves;
-    this.root = buildTree(leaves);
+    this.leaves = [...leaves];
+    this.levels = buildLevels(this.leaves);
+    const topLevel = this.levels[this.levels.length - 1];
+    this.rootHash = topLevel?.[0] ?? null;
   }
 
   /**
@@ -180,7 +247,7 @@ export class MerkleTree {
    * Returns null for an empty tree.
    */
   getRoot(): string | null {
-    return this.root?.hash ?? null;
+    return this.rootHash;
   }
 
   /**
@@ -191,7 +258,8 @@ export class MerkleTree {
   }
 
   /**
-   * Generate an inclusion proof for the leaf at the given index.
+   * Generate an inclusion proof for the leaf at the given index in O(log N)
+   * time using the retained tree levels (zero re-hashing).
    *
    * The returned proof is self-contained: it includes the leaf hash,
    * all sibling hashes along the path to the root, and the root itself.
@@ -201,7 +269,7 @@ export class MerkleTree {
    */
   getProof(leafIndex: number): MerkleProof | null {
     if (
-      this.root === null ||
+      this.rootHash === null ||
       !Number.isInteger(leafIndex) ||
       leafIndex < 0 ||
       leafIndex >= this.leaves.length
@@ -217,38 +285,22 @@ export class MerkleTree {
         leafHash,
         leafIndex,
         siblings: [],
-        root: this.root.hash,
+        root: this.rootHash,
       };
     }
 
-    // Walk the tree bottom-up, collecting siblings
+    // Walk the retained levels bottom-up in O(log N), collecting siblings.
+    // Level 0 holds the TAGGED leaf digests; every sibling emitted is a tagged
+    // leaf or internal digest, matching verifyProof. Unpaired trailing nodes
+    // are promoted without emitting a sibling step (RFC 6962).
     const siblings: MerkleProofStep[] = [];
     let currentIndex = leafIndex;
 
-    // Reconstruct levels to find siblings at each level. The bottom level is
-    // the TAGGED leaf digests (matching buildTree); every sibling we emit is
-    // therefore a tagged-leaf or internal digest, exactly what verifyProof
-    // folds together. Odd nodes are PROMOTED (RFC 6962), matching buildTree.
-    let currentLevel = this.leaves.map(hashLeaf);
-
-    while (currentLevel.length > 1) {
-      const nextLevel: string[] = [];
-
-      for (let i = 0; i < currentLevel.length; i += 2) {
-        // RFC 6962 promotion: the last unpaired node moves up unchanged.
-        if (i + 1 >= currentLevel.length) {
-          nextLevel.push(currentLevel[i]!);
-          continue;
-        }
-        nextLevel.push(hashPair(currentLevel[i]!, currentLevel[i + 1]!));
-      }
-
+    for (let levelIdx = 0; levelIdx < this.levels.length - 1; levelIdx++) {
+      const currentLevel = this.levels[levelIdx]!;
       const isLeft = currentIndex % 2 === 0;
       const siblingIndex = isLeft ? currentIndex + 1 : currentIndex - 1;
 
-      // A node at the end of an odd level has NO sibling — it is promoted
-      // unchanged, so no proof step is emitted for this level. Its index in
-      // the parent level is currentIndex / 2 (it became position i/2 there).
       if (siblingIndex < currentLevel.length) {
         siblings.push({
           hash: currentLevel[siblingIndex]!,
@@ -256,16 +308,14 @@ export class MerkleTree {
         });
       }
 
-      // Move to parent index
       currentIndex = Math.floor(currentIndex / 2);
-      currentLevel = nextLevel;
     }
 
     return {
       leafHash,
       leafIndex,
       siblings,
-      root: this.root.hash,
+      root: this.rootHash,
     };
   }
 
@@ -273,8 +323,10 @@ export class MerkleTree {
    * Verify a Merkle inclusion proof.
    *
    * Statically verifiable — does not need the original tree.
-   * Checks that traversing from the leaf through the sibling path
-   * produces the expected root hash.
+   * Enforces strict `leafIndex` bounds, strict `"left" | "right"` sibling
+   * direction validation, RFC 6962 positional consistency between `leafIndex`
+   * and sibling directions, and checks that folding from the leaf through the
+   * sibling path produces `proof.root`.
    *
    * @param proof - The inclusion proof to verify
    * @returns true if the proof is valid
@@ -286,6 +338,12 @@ export class MerkleTree {
       assertValidSha256Hex(proof.siblings[i]!.hash, `proof.siblings[${i}]`);
     }
 
+    // Enforce strict leafIndex bounds, strict direction literals ("left" | "right"),
+    // and RFC 6962 positional consistency between leafIndex bits and directions.
+    if (!isValidPathForLeafIndex(proof.leafIndex, proof.siblings)) {
+      return false;
+    }
+
     // Apply the leaf domain-separation tag before folding. The caller-supplied
     // proof.leafHash is the UNTAGGED leaf; a single-leaf proof therefore folds
     // to H(0x00 || leaf), which can never equal a (0x01-tagged) internal node.
@@ -295,9 +353,11 @@ export class MerkleTree {
       if (step.direction === "left") {
         // Sibling is on the left
         currentHash = hashPair(step.hash, currentHash);
-      } else {
+      } else if (step.direction === "right") {
         // Sibling is on the right
         currentHash = hashPair(currentHash, step.hash);
+      } else {
+        return false;
       }
     }
 

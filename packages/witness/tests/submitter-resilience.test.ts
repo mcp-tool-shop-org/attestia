@@ -78,13 +78,25 @@ interface MockClient {
   request: ReturnType<typeof vi.fn>;
 }
 
+function validReceipt(ledgerIndex: number) {
+  return {
+    validated: true,
+    hash: "TXHASH_ABC123",
+    ledger_index: ledgerIndex,
+    TransactionType: "Payment",
+    Account: "rTestAccount",
+    Destination: "rTestAccount",
+    meta: { TransactionResult: "tesSUCCESS", ledger_index: ledgerIndex },
+  };
+}
+
 function inject(submitter: XrplSubmitter): MockClient {
   const mockClient: MockClient = {
     connect: vi.fn().mockResolvedValue(undefined),
     disconnect: vi.fn().mockResolvedValue(undefined),
     isConnected: vi.fn().mockReturnValue(true),
     autofill: vi.fn().mockImplementation((tx: unknown) => tx),
-    submitAndWait: vi.fn().mockResolvedValue({ result: { meta: { ledger_index: 999 } } }),
+    submitAndWait: vi.fn().mockResolvedValue({ result: validReceipt(999) }),
     request: vi.fn().mockRejectedValue(new Error("txnNotFound")),
   };
   const mockWallet = {
@@ -123,13 +135,13 @@ describe("submitAndWait per-attempt timeout (PB-WCO-002)", () => {
     // second attempt's pre-submit existence check recovers it.
     client.submitAndWait
       .mockImplementationOnce(() => new Promise(() => {})) // never settles
-      .mockResolvedValue({ result: { meta: { ledger_index: 777 } } });
+      .mockResolvedValue({ result: validReceipt(777) });
 
     let checks = 0;
     client.request.mockImplementation(async () => {
       checks += 1;
       if (checks === 1) throw new Error("txnNotFound"); // first attempt: not yet on-chain
-      return { result: { validated: true, ledger_index: 777 } }; // recovered after timeout
+      return { result: validReceipt(777) }; // recovered after timeout
     });
 
     const record = await submitter.submit(makePayload());
@@ -164,7 +176,7 @@ describe("submitAndWait per-attempt timeout (PB-WCO-002)", () => {
     // NOT applied, existence check keeps returning not-found).
     client.submitAndWait
       .mockImplementationOnce(() => new Promise(() => {}))
-      .mockResolvedValue({ result: { meta: { ledger_index: 555 } } });
+      .mockResolvedValue({ result: validReceipt(555) });
 
     const record = await submitter.submit(makePayload());
 
@@ -178,7 +190,7 @@ describe("submitAndWait per-attempt timeout (PB-WCO-002)", () => {
   it("submitTimeoutMs <= 0 disables the deadline (unbounded wait restored)", async () => {
     const submitter = new XrplSubmitter({ ...baseConfig, submitTimeoutMs: 0 });
     const client = inject(submitter);
-    client.submitAndWait.mockResolvedValue({ result: { meta: { ledger_index: 1 } } });
+    client.submitAndWait.mockResolvedValue({ result: validReceipt(1) });
     const record = await submitter.submit(makePayload());
     expect(record.ledgerIndex).toBe(1);
   });

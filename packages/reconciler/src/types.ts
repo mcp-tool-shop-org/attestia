@@ -174,6 +174,7 @@ export interface ReconcilableLedgerEntry {
   readonly money: Money;
   readonly timestamp: string;
   readonly intentId?: string;
+  readonly chainId?: ChainId;
   readonly txHash?: string;
   readonly correlationId: string;
 }

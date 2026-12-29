@@ -55,6 +55,7 @@ function parsedTransferTx(slot: bigint, decimals: bigint | number) {
   return {
     slot,
     blockTime: 1_700_000_000n,
+    meta: { err: null },
     transaction: {
       message: {
         instructions: [

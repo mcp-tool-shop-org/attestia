@@ -63,8 +63,16 @@ export type {
   VerificationResult,
   WitnessConfig,
   SecretProvider,
+  XrplReceiptExpectations,
+  XrplReceiptValidationResult,
 } from "./types.js";
-export { WitnessSubmitError, InlineSecretProvider, resolveSecret } from "./types.js";
+export {
+  WitnessSubmitError,
+  XrplReceiptValidationError,
+  InlineSecretProvider,
+  resolveSecret,
+  validateXrplTxReceipt,
+} from "./types.js";
 
 // Multi-sig governance
 export {

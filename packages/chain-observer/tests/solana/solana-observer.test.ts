@@ -312,7 +312,7 @@ describe("SolanaObserver", () => {
               ],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
       ]);
 
@@ -362,7 +362,7 @@ describe("SolanaObserver", () => {
               ],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
       ]);
 
@@ -406,7 +406,7 @@ describe("SolanaObserver", () => {
               ],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
       ]);
 
@@ -445,7 +445,7 @@ describe("SolanaObserver", () => {
               ],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
       ]);
 
@@ -476,7 +476,7 @@ describe("SolanaObserver", () => {
               }],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
         {
           slot: 101n,
@@ -489,7 +489,7 @@ describe("SolanaObserver", () => {
               }],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
         {
           slot: 102n,
@@ -502,7 +502,7 @@ describe("SolanaObserver", () => {
               }],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
       ]);
 
@@ -535,7 +535,7 @@ describe("SolanaObserver", () => {
               }],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
         {
           slot: 100n,
@@ -548,7 +548,7 @@ describe("SolanaObserver", () => {
               }],
             },
           },
-          meta: {},
+          meta: { err: null },
         },
       ]);
 
@@ -559,6 +559,78 @@ describe("SolanaObserver", () => {
 
       expect(result[0]!.blockNumber).toBe(100);
       expect(result[1]!.blockNumber).toBe(200);
+    });
+
+    it("filters out failed transactions (meta.err !== null, missing meta, or signature err) (A02)", async () => {
+      const addr = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+      mockGetSignaturesForAddress.mockResolvedValueOnce([
+        { signature: "sig-failed-meta", slot: 100n, err: null },
+        { signature: "sig-missing-meta", slot: 101n, err: null },
+        { signature: "sig-failed-sig", slot: 102n, err: { InstructionError: [0, "Custom"] } },
+        { signature: "sig-success", slot: 103n, err: null },
+      ]);
+      mockGetParsedTransactions.mockResolvedValueOnce([
+        {
+          slot: 100n,
+          blockTime: 1700000100n,
+          transaction: {
+            message: {
+              instructions: [{
+                program: "system",
+                parsed: { type: "transfer", info: { source: "a", destination: addr, lamports: 100 } },
+              }],
+            },
+          },
+          meta: { err: { InstructionError: [0, "InsufficientFunds"] } },
+        },
+        {
+          slot: 101n,
+          blockTime: 1700000101n,
+          transaction: {
+            message: {
+              instructions: [{
+                program: "system",
+                parsed: { type: "transfer", info: { source: "b", destination: addr, lamports: 200 } },
+              }],
+            },
+          },
+          meta: null,
+        },
+        {
+          slot: 102n,
+          blockTime: 1700000102n,
+          transaction: {
+            message: {
+              instructions: [{
+                program: "system",
+                parsed: { type: "transfer", info: { source: "c", destination: addr, lamports: 300 } },
+              }],
+            },
+          },
+          meta: { err: null },
+        },
+        {
+          slot: 103n,
+          blockTime: 1700000103n,
+          transaction: {
+            message: {
+              instructions: [{
+                program: "system",
+                parsed: { type: "transfer", info: { source: "d", destination: addr, lamports: 400 } },
+              }],
+            },
+          },
+          meta: { err: null },
+        },
+      ]);
+
+      const observer = new SolanaObserver(createConfig());
+      await observer.connect();
+
+      const result = await observer.getTransfers({ address: addr });
+      expect(result).toHaveLength(1);
+      expect(result[0]!.txHash).toBe("sig-success");
+      expect(result[0]!.amount).toBe("400");
     });
   });
 });

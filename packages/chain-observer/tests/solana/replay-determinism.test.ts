@@ -84,7 +84,7 @@ const FIXTURE_TRANSACTIONS = [
         }],
       },
     },
-    meta: {},
+    meta: { err: null },
   },
   {
     slot: 250_000_050n,
@@ -105,7 +105,7 @@ const FIXTURE_TRANSACTIONS = [
         }],
       },
     },
-    meta: {},
+    meta: { err: null },
   },
   {
     slot: 250_000_200n,
@@ -125,7 +125,7 @@ const FIXTURE_TRANSACTIONS = [
         }],
       },
     },
-    meta: {},
+    meta: { err: null },
   },
 ];
 

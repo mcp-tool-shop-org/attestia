@@ -246,6 +246,73 @@ describe("Ledger", () => {
       expect(() => ledger.append(entries)).toThrow(LedgerError);
     });
 
+    it("rejects mixed decimals for the same currency within a single transaction (A04)", () => {
+      // 100.00 (decimals=2) and 10000 (decimals=0) both scale to 10000n raw bigint,
+      // but represent $100 vs $10,000. Must fail closed with CURRENCY_MISMATCH.
+      const entries: LedgerEntry[] = [
+        makeEntry("e1", "cash", "debit", { amount: "100.00", currency: "USD", decimals: 2 }, "tx-mixed"),
+        makeEntry("e2", "revenue", "credit", { amount: "10000", currency: "USD", decimals: 0 }, "tx-mixed"),
+      ];
+
+      let thrown: unknown;
+      try {
+        ledger.append(entries);
+      } catch (err) {
+        thrown = err;
+      }
+      expect(thrown).toBeInstanceOf(LedgerError);
+      expect((thrown as LedgerError).code).toBe("CURRENCY_MISMATCH");
+      expect(ledger.entryCount).toBe(0);
+    });
+
+    it("rejects mixed decimals for the same currency across separate transactions (A04)", () => {
+      ledger.append([
+        makeEntry("e1", "cash", "debit", { amount: "100.00", currency: "USD", decimals: 2 }, "tx1"),
+        makeEntry("e2", "revenue", "credit", { amount: "100.00", currency: "USD", decimals: 2 }, "tx1"),
+      ]);
+
+      let thrown: unknown;
+      try {
+        ledger.append([
+          makeEntry("e3", "cash", "debit", { amount: "1.000000", currency: "USD", decimals: 6 }, "tx2"),
+          makeEntry("e4", "revenue", "credit", { amount: "1.000000", currency: "USD", decimals: 6 }, "tx2"),
+        ]);
+      } catch (err) {
+        thrown = err;
+      }
+      expect(thrown).toBeInstanceOf(LedgerError);
+      expect((thrown as LedgerError).code).toBe("CURRENCY_MISMATCH");
+      // First transaction intact; second rejected atomically
+      expect(ledger.entryCount).toBe(2);
+      expect(ledger.getBalance("cash").balances[0]!.balance).toBe("100.00");
+    });
+
+    it("rejects restoring a snapshot containing mixed decimals for the same currency (A04)", () => {
+      ledger.append([
+        makeEntry("e1", "cash", "debit", { amount: "10.00", currency: "USD", decimals: 2 }, "tx1"),
+        makeEntry("e2", "revenue", "credit", { amount: "10.00", currency: "USD", decimals: 2 }, "tx1"),
+      ]);
+
+      const snap = ledger.snapshot();
+      const corrupted = {
+        ...snap,
+        entries: [
+          ...snap.entries,
+          makeEntry("e3", "cash", "debit", { amount: "10.0000", currency: "USD", decimals: 4 }, "tx2"),
+          makeEntry("e4", "revenue", "credit", { amount: "10.0000", currency: "USD", decimals: 4 }, "tx2"),
+        ],
+      };
+
+      let thrown: unknown;
+      try {
+        Ledger.fromSnapshot(corrupted);
+      } catch (err) {
+        thrown = err;
+      }
+      expect(thrown).toBeInstanceOf(LedgerError);
+      expect((thrown as LedgerError).code).toBe("CURRENCY_MISMATCH");
+    });
+
     it("does not partially commit on validation failure", () => {
       // First append succeeds
       ledger.append([

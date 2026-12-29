@@ -165,6 +165,22 @@ describe("computeAccountBalance", () => {
     expect(cashBalance.balances).toHaveLength(1);
     expect(cashBalance.balances[0]!.balance).toBe("100.000000");
   });
+
+  it("rejects mixed decimals for the same currency with CURRENCY_MISMATCH (A04)", () => {
+    const entries = [
+      entry("e1", "cash", "debit", { amount: "100.00", currency: "USD", decimals: 2 }, "tx1"),
+      entry("e2", "cash", "debit", { amount: "100.000000", currency: "USD", decimals: 6 }, "tx2"),
+    ];
+
+    let thrown: unknown;
+    try {
+      computeAccountBalance("cash", entries, accounts);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(LedgerError);
+    expect((thrown as LedgerError).code).toBe("CURRENCY_MISMATCH");
+  });
 });
 
 describe("computeTrialBalance", () => {
@@ -262,6 +278,22 @@ describe("computeTrialBalance", () => {
     // 2 accounts × 2 currencies = 4 lines
     expect(tb.lines).toHaveLength(4);
   });
+
+  it("rejects mixed decimals for the same currency across accounts (A04)", () => {
+    const entries = [
+      entry("e1", "cash", "debit", { amount: "100.00", currency: "USD", decimals: 2 }, "tx1"),
+      entry("e2", "revenue", "credit", { amount: "10000", currency: "USD", decimals: 0 }, "tx1"),
+    ];
+
+    let thrown: unknown;
+    try {
+      computeTrialBalance(entries, accounts, TS);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(LedgerError);
+    expect((thrown as LedgerError).code).toBe("CURRENCY_MISMATCH");
+  });
 });
 
 // ─── assertTrialBalanced (D2-A-004 — fail closed) ──────────────────────────
@@ -318,5 +350,39 @@ describe("assertTrialBalanced", () => {
     } catch (err) {
       expect((err as LedgerError).code).toBe("UNBALANCED_TRANSACTION");
     }
+  });
+
+  it("throws CURRENCY_MISMATCH when trial balance lines mix decimals for one currency (A04)", () => {
+    const mixed: TrialBalance = {
+      generatedAt: TS,
+      balanced: true,
+      lines: [
+        {
+          accountId: "cash",
+          accountType: "asset",
+          currency: "USD",
+          decimals: 2,
+          debitBalance: "100.00",
+          creditBalance: "0.00",
+        },
+        {
+          accountId: "revenue",
+          accountType: "income",
+          currency: "USD",
+          decimals: 0,
+          debitBalance: "0",
+          creditBalance: "10000",
+        },
+      ],
+    };
+
+    let thrown: unknown;
+    try {
+      assertTrialBalanced(mixed);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(LedgerError);
+    expect((thrown as LedgerError).code).toBe("CURRENCY_MISMATCH");
   });
 });
