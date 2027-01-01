@@ -78,10 +78,9 @@ export interface PaginatedList<T> {
   readonly data: readonly T[];
   /** Pagination metadata */
   readonly pagination: {
-    readonly total: number;
     readonly hasMore: boolean;
-    readonly cursor?: string | undefined;
-    readonly limit: number;
+    /** Continuation token, or null on the final page. */
+    readonly cursor: string | null;
   };
 }
 

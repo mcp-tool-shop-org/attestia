@@ -134,10 +134,12 @@ const SAMPLE_BUDGET: BudgetSnapshot = {
 
 const SAMPLE_PORTFOLIO: Portfolio = {
   ownerId: "test-tenant",
-  nativePositions: [{ currency: "XRP", amount: "100" }],
-  tokenPositions: [{ currency: "USDC", amount: "1000", chainId: "eip155:1" }],
+  nativePositions: [{ symbol: "XRP", balance: "100", decimals: 6, chainId: "xrpl:mainnet", address: "fixture", observedAt: "2025-01-15T10:00:00.000Z" }],
+  tokenPositions: [{ symbol: "USDC", balance: "1000", decimals: 6, chainId: "eip155:1", address: "fixture", observedAt: "2025-01-15T10:00:00.000Z" }],
   observedAt: "2025-01-15T10:00:00.000Z",
-  totals: [{ currency: "USDC", amount: "1000" }],
+  totals: [{ currency: "USDC", totalBalance: "1000", decimals: 6, chainCount: 1 }],
+  partial: true,
+  errors: [{ chainId: "eip155:10", reason: "offline" }],
 };
 
 const SAMPLE_POLICY: GovernancePolicy = {
@@ -363,7 +365,7 @@ describe("AttestiaClient treasury.fundingGates", () => {
     expect(result.status).toBe(201);
     const [, init] = (mockFetch as ReturnType<typeof vi.fn>).mock.calls[0]!;
     const body = JSON.parse(init.body);
-    expect(body.requestedBy).toBe("alice");
+    expect(body).toEqual({ id: "fund-001", description: "Server costs", amount: MONEY });
   });
 
   it("approves a funding gate with approver + reason", async () => {
@@ -381,7 +383,7 @@ describe("AttestiaClient treasury.fundingGates", () => {
     expect(result.data.status).toBe("gate1-approved");
     const [, init] = (mockFetch as ReturnType<typeof vi.fn>).mock.calls[0]!;
     const body = JSON.parse(init.body);
-    expect(body.approvedBy).toBe("bob");
+    expect(body).not.toHaveProperty("approvedBy");
     expect(body.reason).toBe("looks good");
   });
 
@@ -399,7 +401,7 @@ describe("AttestiaClient treasury.fundingGates", () => {
     await client.treasury.fundingGates.approve("fund-001", "bob");
     const [, init] = (mockFetch as ReturnType<typeof vi.fn>).mock.calls[0]!;
     const body = JSON.parse(init.body);
-    expect(body.approvedBy).toBe("bob");
+    expect(body).not.toHaveProperty("approvedBy");
     expect(body.reason).toBeUndefined();
   });
 
@@ -418,8 +420,17 @@ describe("AttestiaClient treasury.fundingGates", () => {
     expect(result.data.status).toBe("rejected");
     const [, init] = (mockFetch as ReturnType<typeof vi.fn>).mock.calls[0]!;
     const body = JSON.parse(init.body);
-    expect(body.rejectedBy).toBe("carol");
+    expect(body).not.toHaveProperty("rejectedBy");
     expect(body.reason).toBe("over budget");
+  });
+
+  it.each(["approve", "reject"] as const)("sends only the reason for %s", async (action) => {
+    const mockFetch = createRoutedMockFetch([
+      { method: "POST", pathPrefix: "/api/v1/treasury/funding-gates/fund-001/" + action, status: 200, body: { data: SAMPLE_REQUEST } },
+    ]);
+    await makeClient(mockFetch).treasury.fundingGates[action]("fund-001", { reason: "budget" });
+    const [, init] = (mockFetch as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(JSON.parse(init.body)).toEqual({ reason: "budget" });
   });
 
   it("executes a funding request", async () => {
@@ -538,7 +549,10 @@ describe("AttestiaClient vault", () => {
 
     const result = await client.vault.portfolio();
     expect(result.data.ownerId).toBe("test-tenant");
-    expect(result.data.nativePositions).toHaveLength(1);
+    expect(result.data.nativePositions[0]?.balance).toBe("100");
+    expect(result.data.totals[0]?.totalBalance).toBe("1000");
+    expect(result.data.partial).toBe(true);
+    expect(result.data.errors[0]?.reason).toBe("offline");
     expect(result.data.tokenPositions[0]!.chainId).toBe("eip155:1");
   });
 });
