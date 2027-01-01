@@ -183,11 +183,11 @@ export class Reconciler {
    * Attest a reconciliation report through Registrum.
    * Throws if no registrar was provided at construction.
    */
-  async attest(report: ReconciliationReport): Promise<AttestationRecord> {
+  async attest(report: ReconciliationReport, beforeCommit?: () => undefined): Promise<AttestationRecord> {
     if (!this.attestor) {
       throw new Error("Cannot attest: no registrar configured");
     }
-    return this.attestor.attest(report);
+    return this.attestor.attest(report, beforeCommit);
   }
 
   /**
