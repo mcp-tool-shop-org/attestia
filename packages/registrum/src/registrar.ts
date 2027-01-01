@@ -69,6 +69,8 @@ export interface Registrar {
    * - No side effects beyond internal state tracking
    */
   register(transition: Transition): RegistrationResult;
+  /** Validate, invoke a synchronous durability gate on acceptance, then commit. */
+  registerWithGate?(transition: Transition, beforeCommit: () => undefined): RegistrationResult;
 
   /**
    * Validate a State or Transition without registering it.

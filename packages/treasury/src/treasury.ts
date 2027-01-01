@@ -62,7 +62,7 @@ export type TreasuryErrorCode = "UNSUPPORTED_SNAPSHOT_VERSION";
 
 export class Treasury {
   private readonly config: TreasuryConfig;
-  private readonly ledger: Ledger;
+  private ledger: Ledger;
   private readonly payroll: PayrollEngine;
   private readonly distributions: DistributionEngine;
   private readonly funding: FundingGateManager;
@@ -207,6 +207,21 @@ export class Treasury {
       fundingRequests: this.funding.exportRequests(),
       asOf: new Date().toISOString(),
     };
+  }
+
+  /**
+   * Isolate a pending durable mutation. The restart format omits two live
+   * resources, so a snapshot alone would lose schedules and ledger history.
+   */
+  fork(telemetry: Telemetry = NOOP_TELEMETRY): Treasury {
+    const snap = this.snapshot();
+    const candidate = Treasury.fromSnapshot(snap, telemetry);
+    candidate.ledger = Ledger.fromSnapshot(this.ledger.snapshot());
+    for (const payee of snap.payees) {
+      const schedule = this.payroll.getSchedule(payee.id);
+      if (schedule) candidate.payroll.setSchedule(payee.id, schedule.components);
+    }
+    return candidate;
   }
 
   static fromSnapshot(

@@ -39,7 +39,7 @@ export class Attestor {
    * All attestations for this attestor share the same state ID —
    * each new attestation is a transition (update) of that state.
    */
-  async attest(report: ReconciliationReport): Promise<AttestationRecord> {
+  async attest(report: ReconciliationReport, beforeCommit?: () => undefined): Promise<AttestationRecord> {
     // Serialize concurrent calls to protect lastStateId lineage ordering.
     // Without this, two concurrent attest() calls could both read the same
     // lastStateId, producing broken parent→child chains.
@@ -52,13 +52,13 @@ export class Attestor {
     await prevLock;
 
     try {
-      return await this._attestInner(report);
+      return await this._attestInner(report, beforeCommit);
     } finally {
       releaseLock!();
     }
   }
 
-  private async _attestInner(report: ReconciliationReport): Promise<AttestationRecord> {
+  private async _attestInner(report: ReconciliationReport, beforeCommit?: () => undefined): Promise<AttestationRecord> {
     const reportHash = this.hashReport(report);
     const attestedAt = new Date().toISOString();
 
@@ -89,7 +89,13 @@ export class Attestor {
       },
     };
 
-    const result: RegistrationResult = this.registrar.register(transition);
+    let result: RegistrationResult;
+    if (beforeCommit) {
+      if (!this.registrar.registerWithGate) throw new Error("Registrar cannot commit durably");
+      result = this.registrar.registerWithGate(transition, beforeCommit);
+    } else {
+      result = this.registrar.register(transition);
+    }
 
     if (result.kind === "rejected") {
       throw new Error(

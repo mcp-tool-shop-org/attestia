@@ -296,7 +296,8 @@ interface SnapshotManifest {
 export class AttestiaService {
   vault: Vault;
   readonly ledger: Ledger;
-  readonly treasury: Treasury;
+  private _treasury: Treasury;
+  get treasury(): Treasury { return this._treasury; }
   readonly reconciler: Reconciler;
   /**
    * Typed as the shared {@link EventStore} interface (+ the two members both
@@ -309,7 +310,8 @@ export class AttestiaService {
     verifyHeadIntegrity?(): EventStoreIntegrityResult;
   };
   readonly registrar: StructuralRegistrar;
-  readonly governanceStore: GovernanceStore;
+  private _governanceStore: GovernanceStore;
+  get governanceStore(): GovernanceStore { return this._governanceStore; }
 
   private readonly _attestations: AttestationRecord[] = [];
   private readonly _attestationIndexById = new Map<string, number>();
@@ -345,7 +347,7 @@ export class AttestiaService {
 
     this.registrar = new StructuralRegistrar({ mode: "legacy", telemetry });
     this.ledger = new Ledger({ telemetry });
-    this.governanceStore = new GovernanceStore();
+    this._governanceStore = new GovernanceStore();
 
     if (config.persistence !== undefined) {
       // ── Durable mode: JSONL event log (audit truth) + file snapshot store. ──
@@ -385,7 +387,7 @@ export class AttestiaService {
       telemetry,
     );
 
-    this.treasury = new Treasury(
+    this._treasury = new Treasury(
       {
         orgId: config.ownerId,
         name: `${config.ownerId}-treasury`,
@@ -412,10 +414,8 @@ export class AttestiaService {
    * a mutation. In default in-memory mode this is a NO-OP (we deliberately do
    * NOT append, so existing events/export tests are untouched).
    *
-   * Ordering contract: the caller MUST call this BEFORE applying the in-memory
-   * mutation. If the append throws (disk full, fsync error, concurrency
-   * conflict), the mutation never runs and the error propagates — the audit log
-   * and in-memory state can never disagree about whether a mutation happened.
+   * Append only after domain validation, before publishing the candidate.
+   * Any write failure leaves the currently visible state untouched.
    */
   private _audit(
     streamId: string,
@@ -434,24 +434,45 @@ export class AttestiaService {
       },
       payload,
     };
-    // Fail-closed: any throw here aborts the mutation (we have not applied it yet).
     this.eventStore.append(streamId, [event]);
   }
 
   /**
-   * Run a mutation under the durable contract: APPEND-EVENT (fail-closed gate)
-   * → apply the in-memory mutation → snapshot per cadence. In default in-memory
-   * mode the audit + snapshot steps are no-ops, so `apply()` runs exactly as
-   * before.
+   * Run domain validation and application exactly once on an isolated copy
+   * of the affected subsystem. No await separates staging, append and publish.
+   * A rejected operation or failed append discards the entire candidate.
    */
   private _mutate<T>(
-    streamId: string,
+    streamId: "vault" | "treasury" | "governance",
     type: string,
     payload: Readonly<Record<string, unknown>>,
-    apply: () => T,
+    apply: (target: Pick<AttestiaService, "vault" | "treasury" | "governanceStore">) => T,
   ): T {
+    if (!this._persistent) return apply(this);
+    const candidate = {
+      vault: this.vault,
+      treasury: this.treasury,
+      governanceStore: this.governanceStore,
+    };
+    switch (streamId) {
+      case "vault":
+        candidate.vault = this.vault.restoreFromSnapshot(
+          this.vault.snapshot(), this._observerRegistry, this._telemetry,
+        );
+        break;
+      case "treasury":
+        candidate.treasury = this.treasury.fork(this._telemetry);
+        break;
+      case "governance":
+        candidate.governanceStore = new GovernanceStore();
+        candidate.governanceStore.replayFrom(this.governanceStore.getEventHistory());
+        break;
+    }
+    const result = apply(candidate);
     this._audit(streamId, type, payload);
-    const result = apply();
+    this.vault = candidate.vault;
+    this._treasury = candidate.treasury;
+    this._governanceStore = candidate.governanceStore;
     this._markDirtyAndCheckCadence(streamIdToSubsystem(streamId));
     return result;
   }
@@ -476,8 +497,8 @@ export class AttestiaService {
         params,
         ...(envelopeId !== undefined ? { envelopeId } : {}),
       },
-      () =>
-        this.vault.declareIntent(
+      (target) =>
+        target.vault.declareIntent(
           id,
           kind as Parameters<Vault["declareIntent"]>[1],
           description,
@@ -496,7 +517,7 @@ export class AttestiaService {
         approvedBy: this._config.ownerId,
         ...(reason !== undefined ? { reason } : {}),
       },
-      () => this.vault.approveIntent(id, reason),
+      (target) => target.vault.approveIntent(id, reason),
     );
   }
 
@@ -505,7 +526,7 @@ export class AttestiaService {
       "vault",
       ATTESTIA_EVENTS.INTENT_REJECTED,
       { intentId: id, rejectedBy: this._config.ownerId, reason },
-      () => this.vault.rejectIntent(id, reason),
+      (target) => target.vault.rejectIntent(id, reason),
     );
   }
 
@@ -514,9 +535,9 @@ export class AttestiaService {
       "vault",
       ATTESTIA_EVENTS.INTENT_EXECUTED,
       { intentId: id, correlationId: txHash, chainId, txHash },
-      () => {
-        this.vault.markIntentExecuting(id);
-        return this.vault.recordIntentExecution(id, chainId, txHash);
+      (target) => {
+        target.vault.markIntentExecuting(id);
+        return target.vault.recordIntentExecution(id, chainId, txHash);
       },
     );
   }
@@ -535,7 +556,7 @@ export class AttestiaService {
         matched,
         ...(discrepancies !== undefined ? { discrepancies } : {}),
       },
-      () => this.vault.verifyIntent(id, matched, discrepancies),
+      (target) => target.vault.verifyIntent(id, matched, discrepancies),
     );
   }
 
@@ -594,7 +615,7 @@ export class AttestiaService {
         totalAmount: run.totalNet.amount,
         currency: run.totalNet.currency,
       },
-      () => this.treasury.executePayrollRun(id),
+      (target) => target.treasury.executePayrollRun(id),
     );
   }
 
@@ -640,7 +661,7 @@ export class AttestiaService {
         totalAmount: plan?.pool.amount ?? "0",
         currency: plan?.pool.currency ?? this._config.defaultCurrency,
       },
-      () => this.treasury.executeDistribution(id),
+      (target) => target.treasury.executeDistribution(id),
     );
   }
 
@@ -673,7 +694,7 @@ export class AttestiaService {
         level,
         ...(reason !== undefined ? { reason } : {}),
       },
-      () => this.treasury.approveFundingGate(id, approvedBy, reason),
+      (target) => target.treasury.approveFundingGate(id, approvedBy, reason),
     );
   }
 
@@ -717,7 +738,7 @@ export class AttestiaService {
         currency: amount.currency,
         decimals: amount.decimals,
       },
-      () => this.vault.allocateToEnvelope(envelopeId, amount),
+      (target) => target.vault.allocateToEnvelope(envelopeId, amount),
     );
   }
 
@@ -763,13 +784,13 @@ export class AttestiaService {
         ...(weight !== undefined ? { weight } : {}),
         ...(publicKey !== undefined ? { publicKey } : {}),
       },
-      () => {
+      (target) => {
         try {
-          this.governanceStore.addSigner(address, label, weight, publicKey);
+          target.governanceStore.addSigner(address, label, weight, publicKey);
         } catch (err) {
           throw asGovernanceError(err);
         }
-        return this.governanceStore.getCurrentPolicy();
+        return target.governanceStore.getCurrentPolicy();
       },
     );
   }
@@ -783,13 +804,13 @@ export class AttestiaService {
         removedBy: this._config.ownerId,
         newSignerCount: Math.max(0, this.governanceStore.signerCount - 1),
       },
-      () => {
+      (target) => {
         try {
-          this.governanceStore.removeSigner(address);
+          target.governanceStore.removeSigner(address);
         } catch (err) {
           throw asGovernanceError(err);
         }
-        return this.governanceStore.getCurrentPolicy();
+        return target.governanceStore.getCurrentPolicy();
       },
     );
   }
@@ -804,13 +825,13 @@ export class AttestiaService {
         newQuorum: quorum,
         changedBy: this._config.ownerId,
       },
-      () => {
+      (target) => {
         try {
-          this.governanceStore.changeQuorum(quorum);
+          target.governanceStore.changeQuorum(quorum);
         } catch (err) {
           throw asGovernanceError(err);
         }
-        return this.governanceStore.getCurrentPolicy();
+        return target.governanceStore.getCurrentPolicy();
       },
     );
   }
@@ -859,25 +880,18 @@ export class AttestiaService {
   }
 
   async attest(report: ReconciliationReport): Promise<AttestationRecord> {
-    // attest() drives a registrar.register() internally, which advances the
-    // registrar frontier — a STATE_REGISTERED-class mutation. In persistent mode
-    // we append the matching domain event as the fail-closed gate BEFORE the
-    // registration happens, then snapshot per cadence after.
-    if (this._persistent) {
+    // Read the frontier only once registration has been accepted, inside
+    // the attestor's serialized section and before the registrar publishes.
+    const beforeCommit = () => {
       const before = this.registrar.snapshot();
       this._audit("registrum", ATTESTIA_EVENTS.STATE_REGISTERED, {
-        // The attestor uses its own stateId; we stamp the frontier position we
-        // are about to advance past. parentId is the prior frontier tail (or null
-        // for the first registration); orderIndex is the next assigned slot.
         stateId: report.id,
-        parentId:
-          before.state_ids.length > 0
-            ? before.state_ids[before.state_ids.length - 1]!
-            : null,
+        parentId: before.state_ids.at(-1) ?? null,
         orderIndex: before.ordering.max_index + 1,
       });
-    }
-    const attestation = await this.reconciler.attest(report);
+      return undefined;
+    };
+    const attestation = await this.reconciler.attest(report, this._persistent ? beforeCommit : undefined);
     const index = this._attestations.length;
     this._attestations.push(attestation);
     this._attestationIndexById.set(attestation.id, index);
@@ -1297,7 +1311,7 @@ export class AttestiaService {
           treasurySnap as Parameters<typeof Treasury.fromSnapshot>[0],
           this._telemetry,
         );
-        (this as { treasury: Treasury }).treasury = restored;
+        this._treasury = restored;
       } catch (err) {
         this._restoreWarn("treasury", err);
       }

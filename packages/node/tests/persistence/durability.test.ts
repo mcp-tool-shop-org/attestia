@@ -17,7 +17,7 @@
  *     gap warn is emitted, never silently swallowed.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, existsSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -192,6 +192,57 @@ describe("durable round-trip — survive discard + rebuild", () => {
     const integrity = s2.checkEventStoreWritable();
     expect(integrity.writable).toBe(true);
     expect(integrity.integrity.valid).toBe(true);
+  });
+});
+
+describe("durable validation before commit", () => {
+  it("never logs rejected operations or replays a phantom event on restart", async () => {
+    const s = makePersistentService();
+    await s.initialize();
+    s.declareIntent("kept", "transfer", "original", { toAddress: "0xabc" });
+    s.submitFunding("pending", "fixture", USDC("10"), "requester");
+    s.snapshotAll();
+    const before = s.readAllEvents();
+    expect(before).toHaveLength(1);
+    expect(() => s.declareIntent("kept", "transfer", "duplicate", {})).toThrow();
+    expect(() => s.verifyIntent("kept", true)).toThrow();
+    expect(() => s.allocateToEnvelope("missing", USDC("5"))).toThrow();
+    expect(() => s.removeSigner("missing")).toThrow();
+    expect(() => s.changeQuorum(0)).toThrow();
+    expect(() => s.approveFundingGate("pending", "requester")).toThrow();
+    expect(() => s.executePayrollRun("missing")).toThrow();
+    expect(() => s.executeDistribution("missing")).toThrow();
+    expect(s.readAllEvents()).toEqual(before);
+    const restarted = makePersistentService();
+    await restarted.initialize();
+    expect(restarted.readAllEvents()).toEqual(before);
+    expect(restarted.getIntent("kept")?.status).toBe("declared");
+    expect(restarted.getFundingRequest("pending").status).toBe("pending");
+  });
+
+  it("discards candidates and preserves the registrar index on append failure", async () => {
+    const s = makePersistentService();
+    await s.initialize();
+    const report = s.reconcile({ intents: [], ledgerEntries: [], chainEvents: [] });
+    const before = s.registrar.snapshot();
+    const append = vi.spyOn(s.eventStore, "append").mockImplementation(() => {
+      throw new Error("write unavailable");
+    });
+    try {
+      expect(() => s.declareIntent("lost", "transfer", "fixture", {})).toThrow("write unavailable");
+      expect(() => s.addSigner("rCrashSignerAAAAAAAAAAAAAAAAAAAA1", "fixture", 2)).toThrow("write unavailable");
+      await expect(s.attest(report)).rejects.toThrow("write unavailable");
+      expect(s.getIntent("lost")).toBeUndefined();
+      expect(s.governanceStore.signerCount).toBe(0);
+      expect(s.registrar.snapshot().ordering).toEqual(before.ordering);
+      expect(s.listAttestations()).toEqual([]);
+      expect(s.readAllEvents()).toEqual([]);
+    } finally {
+      append.mockRestore();
+    }
+    await s.attest(report);
+    expect(s.listAttestations()).toHaveLength(1);
+    expect(s.readAllEvents()).toHaveLength(1);
   });
 });
 

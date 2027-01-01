@@ -293,6 +293,7 @@ export class StructuralRegistrar implements Registrar {
    * Current order index (monotonically increasing).
    */
   private currentOrderIndex: number = 0;
+  private committing = false;
 
   /**
    * Operating mode.
@@ -483,15 +484,20 @@ export class StructuralRegistrar implements Registrar {
    * - Rejection with all violations
    */
   register(transition: Transition): RegistrationResult {
+    return this.registerWithGate(transition, () => undefined);
+  }
+
+  registerWithGate(transition: Transition, beforeCommit: () => undefined): RegistrationResult {
+    if (this.committing) throw new Error("Cannot register during a commit");
     const start = now();
     try {
       // Delegate to mode-specific implementation.
       const result =
         this.mode === "dual"
-          ? this.registerWithDualWitness(transition)
+          ? this.registerWithDualWitness(transition, beforeCommit)
           : this.mode === "registry"
-            ? this.registerWithRegistry(transition)
-            : this.registerWithLegacy(transition);
+            ? this.registerWithRegistry(transition, beforeCommit)
+            : this.registerWithLegacy(transition, beforeCommit);
 
       // A completed verdict (accepted OR rejected) means the operation worked:
       // the registrar produced its structured answer. `outcome` is "ok"; the
@@ -534,7 +540,7 @@ export class StructuralRegistrar implements Registrar {
    * Mutation happens exactly once (via acceptTransition), never per-engine.
    */
   private registerWithDualWitness(
-    transition: Transition
+    transition: Transition, beforeCommit: () => undefined
   ): RegistrationResult {
     const registry = this.evaluateRegistryRegistration(transition);
     const legacy = this.evaluateLegacyRegistration(transition);
@@ -545,7 +551,7 @@ export class StructuralRegistrar implements Registrar {
     this.lastParityStatus = "AGREED";
 
     if (registry.verdict.kind === "accepted") {
-      return this.acceptTransition(transition, registry.appliedInvariants);
+      return this.acceptTransition(transition, registry.appliedInvariants, beforeCommit);
     }
     // Agreed rejection/halt — return the authoritative (registry) result.
     return registry.result;
@@ -554,11 +560,11 @@ export class StructuralRegistrar implements Registrar {
   /**
    * Register using legacy TypeScript predicates.
    */
-  private registerWithLegacy(transition: Transition): RegistrationResult {
+  private registerWithLegacy(transition: Transition, beforeCommit: () => undefined): RegistrationResult {
     const { verdict, result, appliedInvariants } =
       this.evaluateLegacyRegistration(transition);
     if (verdict.kind === "accepted") {
-      return this.acceptTransition(transition, appliedInvariants);
+      return this.acceptTransition(transition, appliedInvariants, beforeCommit);
     }
     return result;
   }
@@ -566,11 +572,11 @@ export class StructuralRegistrar implements Registrar {
   /**
    * Register using compiled registry DSL.
    */
-  private registerWithRegistry(transition: Transition): RegistrationResult {
+  private registerWithRegistry(transition: Transition, beforeCommit: () => undefined): RegistrationResult {
     const { verdict, result, appliedInvariants } =
       this.evaluateRegistryRegistration(transition);
     if (verdict.kind === "accepted") {
-      return this.acceptTransition(transition, appliedInvariants);
+      return this.acceptTransition(transition, appliedInvariants, beforeCommit);
     }
     return result;
   }
@@ -760,10 +766,10 @@ export class StructuralRegistrar implements Registrar {
    */
   private acceptTransition(
     transition: Transition,
-    appliedInvariants: string[]
+    appliedInvariants: string[],
+    beforeCommit: () => undefined
   ): RegistrationResult {
     const orderIndex = this.currentOrderIndex;
-    this.currentOrderIndex += 1;
 
     const id = transition.to.id;
     const versionKey = makeVersionKey(id, orderIndex);
@@ -792,6 +798,14 @@ export class StructuralRegistrar implements Registrar {
     if (this.versionsByKey.has(versionKey)) {
       throw new AppendOnlyViolationError(versionKey);
     }
+    // A failed gate cannot consume an index or advance the live frontier.
+    this.committing = true;
+    try {
+      beforeCommit();
+    } finally {
+      this.committing = false;
+    }
+    this.currentOrderIndex += 1;
     this.versionsByKey.set(versionKey, registeredState);
 
     // Advance the live frontier for this id. Prior versions remain in history.
