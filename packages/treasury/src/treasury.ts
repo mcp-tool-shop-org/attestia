@@ -62,7 +62,7 @@ export type TreasuryErrorCode = "UNSUPPORTED_SNAPSHOT_VERSION";
 
 export class Treasury {
   private readonly config: TreasuryConfig;
-  private ledger: Ledger;
+  private readonly ledger: Ledger;
   private readonly payroll: PayrollEngine;
   private readonly distributions: DistributionEngine;
   private readonly funding: FundingGateManager;
@@ -216,7 +216,14 @@ export class Treasury {
   fork(telemetry: Telemetry = NOOP_TELEMETRY): Treasury {
     const snap = this.snapshot();
     const candidate = Treasury.fromSnapshot(snap, telemetry);
-    candidate.ledger = Ledger.fromSnapshot(this.ledger.snapshot());
+    // A restart snapshot groups entries by correlation ID and omits
+    // transaction descriptions. Preserve the exact live boundaries instead.
+    for (const account of this.ledger.getAccounts()) {
+      candidate.ledger.registerAccount(account.ref, account.createdAt);
+    }
+    for (const tx of this.ledger.getTransactions()) {
+      candidate.ledger.append(tx.entries, { description: tx.description });
+    }
     for (const payee of snap.payees) {
       const schedule = this.payroll.getSchedule(payee.id);
       if (schedule) candidate.payroll.setSchedule(payee.id, schedule.components);

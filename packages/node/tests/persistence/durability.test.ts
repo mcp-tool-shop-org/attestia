@@ -637,8 +637,11 @@ describe("periodic checkpointing & JSONL tail replay (A16)", () => {
 
     // Now perform audited treasury executions + funding approval + persistent attest WITHOUT stop()
     s1.executePayrollRun("tail-run");
+    const transactions = s1.treasury.getLedger().getTransactions();
+    expect(transactions.length).toBeGreaterThan(0);
     s1.executeDistribution("tail-dist");
     s1.approveFundingGate("tail-fund", "gatekeeper-1", "approved");
+    expect(s1.treasury.getLedger().getTransactions().slice(0, transactions.length)).toEqual(transactions);
     const report = s1.reconcile({
       intents: [],
       ledgerEntries: [],
