@@ -129,10 +129,15 @@ export interface ReplayInput {
  * Replay verification result.
  */
 export interface ReplayResult {
-  readonly match: boolean;
-  readonly computedHash: string;
-  readonly expectedHash: string;
-  readonly details: Record<string, unknown>;
+  readonly verdict: "PASS" | "FAIL";
+  readonly replayedHash: GlobalStateHash;
+  readonly originalHash: GlobalStateHash;
+  readonly discrepancies: readonly {
+    readonly subsystem: "ledger" | "registrum" | "global";
+    readonly expected: string;
+    readonly actual: string;
+    readonly description: string;
+  }[];
 }
 
 /**
@@ -311,7 +316,8 @@ export interface SubmitFundingParams {
   readonly id: string;
   readonly description: string;
   readonly amount: Money;
-  readonly requestedBy: string;
+  /** @deprecated The node derives the requester from authentication. Ignored on the wire. */
+  readonly requestedBy?: string | undefined;
 }
 
 // =============================================================================
@@ -350,9 +356,13 @@ export interface BudgetSnapshot {
 
 /** A single token position in the portfolio. */
 export interface TokenPosition {
-  readonly currency: string;
-  readonly amount: string;
-  readonly chainId?: string | undefined;
+  readonly chainId: string;
+  readonly address: string;
+  readonly symbol: string;
+  readonly balance: string;
+  readonly decimals: number;
+  readonly token?: string;
+  readonly observedAt: string;
 }
 
 /** A multi-chain portfolio snapshot. */
@@ -361,7 +371,19 @@ export interface Portfolio {
   readonly nativePositions: readonly TokenPosition[];
   readonly tokenPositions: readonly TokenPosition[];
   readonly observedAt: string;
-  readonly totals: readonly { readonly currency: string; readonly amount: string }[];
+  readonly totals: readonly {
+    readonly currency: string;
+    readonly totalBalance: string;
+    readonly decimals: number;
+    readonly chainCount: number;
+  }[];
+  /** Totals include only chains that responded when this is true. */
+  readonly partial: boolean;
+  readonly errors: readonly {
+    readonly chainId: string;
+    readonly address?: string;
+    readonly reason: string;
+  }[];
 }
 
 // =============================================================================
@@ -743,22 +765,19 @@ export class FundingGatesNamespace {
    * Submit a funding request (first leg of the dual-gate flow).
    */
   async submit(params: SubmitFundingParams): Promise<AttestiaResponse<FundingRequest>> {
-    const result = await this.http.post<FundingRequest>("/api/v1/treasury/funding-gates", params);
+    const { id, description, amount } = params;
+    const result = await this.http.post<FundingRequest>("/api/v1/treasury/funding-gates", { id, description, amount });
     return { data: result.data, status: result.status, headers: result.headers };
   }
 
-  /**
-   * Approve a funding gate. The approver is required; a reason is optional.
-   */
+  /** The node derives the actor from authentication. Legacy actor labels are ignored. */
   async approve(
     id: string,
-    approvedBy: string,
-    reason?: string,
+    options?: { readonly reason?: string } | string,
+    legacyReason?: string,
   ): Promise<AttestiaResponse<FundingRequest>> {
-    const body: { approvedBy: string; reason?: string } = { approvedBy };
-    if (reason !== undefined) {
-      body.reason = reason;
-    }
+    const reason = typeof options === "string" ? legacyReason : options?.reason;
+    const body = reason === undefined ? {} : { reason };
     const result = await this.http.post<FundingRequest>(
       `/api/v1/treasury/funding-gates/${encodeURIComponent(id)}/approve`,
       body,
@@ -766,18 +785,14 @@ export class FundingGatesNamespace {
     return { data: result.data, status: result.status, headers: result.headers };
   }
 
-  /**
-   * Reject a funding request. The rejector is required; a reason is optional.
-   */
+  /** The node derives the actor from authentication. Legacy actor labels are ignored. */
   async reject(
     id: string,
-    rejectedBy: string,
-    reason?: string,
+    options?: { readonly reason?: string } | string,
+    legacyReason?: string,
   ): Promise<AttestiaResponse<FundingRequest>> {
-    const body: { rejectedBy: string; reason?: string } = { rejectedBy };
-    if (reason !== undefined) {
-      body.reason = reason;
-    }
+    const reason = typeof options === "string" ? legacyReason : options?.reason;
+    const body = reason === undefined ? {} : { reason };
     const result = await this.http.post<FundingRequest>(
       `/api/v1/treasury/funding-gates/${encodeURIComponent(id)}/reject`,
       body,

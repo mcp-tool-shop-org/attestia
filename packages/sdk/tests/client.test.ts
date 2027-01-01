@@ -153,7 +153,7 @@ describe("AttestiaClient intents", () => {
         status: 200,
         body: {
           data: [SAMPLE_INTENT],
-          pagination: { total: 1, hasMore: false, limit: 20 },
+          pagination: { cursor: null, hasMore: false },
         },
       },
     ]);
@@ -181,7 +181,7 @@ describe("AttestiaClient intents", () => {
         status: 200,
         body: {
           data: [],
-          pagination: { total: 0, hasMore: false, limit: 10 },
+          pagination: { cursor: null, hasMore: false },
         },
       },
     ]);
@@ -458,10 +458,10 @@ describe("AttestiaClient verify", () => {
         status: 200,
         body: {
           data: {
-            match: true,
-            computedHash: "a".repeat(64),
-            expectedHash: "a".repeat(64),
-            details: {},
+            verdict: "PASS",
+            originalHash: { hash: "a".repeat(64), computedAt: "2025-01-15T10:00:00.000Z" },
+            replayedHash: { hash: "a".repeat(64), computedAt: "2025-01-15T10:00:00.000Z" },
+            discrepancies: [],
           },
         },
       },
@@ -479,8 +479,8 @@ describe("AttestiaClient verify", () => {
       expectedHash: "a".repeat(64),
     });
 
-    expect(result.data.match).toBe(true);
-    expect(result.data.computedHash).toBe("a".repeat(64));
+    expect(result.data.verdict).toBe("PASS");
+    expect(result.data.replayedHash.hash).toBe("a".repeat(64));
   });
 });
 

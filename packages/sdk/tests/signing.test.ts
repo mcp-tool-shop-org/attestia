@@ -71,6 +71,16 @@ describe("AttestiaClient Ed25519 signed requests", () => {
     const list = await client.intents.list();
     expect(list.data.data.length).toBe(1);
 
+    // The server supplies the actor even for callers using the old SDK signature.
+    const funding = await client.treasury.fundingGates.submit({
+      id: "fixture-funding",
+      description: "SDK fixture",
+      amount: { amount: "1", currency: "USDC", decimals: 6 },
+      requestedBy: "legacy-label",
+    });
+    expect(funding.status).toBe(201);
+    expect(funding.data.requestedBy).toBe("sdk-operator");
+
     const entries = auditLog.query({ resourceId: "sdk-signed-intent-1" });
     expect(entries.length).toBe(2);
     expect(entries.every((e) => e.actor === "sdk-operator")).toBe(true);

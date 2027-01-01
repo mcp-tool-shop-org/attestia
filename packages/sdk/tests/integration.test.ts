@@ -130,6 +130,9 @@ describe("SDK → Server integration: intent lifecycle", () => {
 
     const result = await client.intents.list({ limit: 10 });
     expect(result.data.data.length).toBeGreaterThanOrEqual(2);
+    expect(result.data.pagination).toEqual({ hasMore: false, cursor: null });
+    const first = await client.intents.list({ limit: 1 });
+    expect(first.data.pagination).toEqual({ hasMore: true, cursor: expect.any(String) });
   });
 
   it("approves an intent", async () => {
@@ -382,7 +385,10 @@ describe("SDK → Server route contract parity (A08)", () => {
       expectedHash: exported.data.globalStateHash.hash,
     });
     expect(replayRes.status).toBe(200);
-    expect(replayRes.data).toBeDefined();
+    expect(replayRes.data.verdict).toBe("PASS");
+    expect(replayRes.data.originalHash.hash).toBe(exported.data.globalStateHash.hash);
+    expect(replayRes.data.replayedHash.hash).toBe(replayRes.data.originalHash.hash);
+    expect(replayRes.data.discrepancies).toEqual([]);
   });
 
   it("exercises treasury payrollRuns, distributions, fundingGates, vault, and governance against createApp()", async () => {
@@ -412,6 +418,9 @@ describe("SDK → Server route contract parity (A08)", () => {
 
     const portfolio = await client.vault.portfolio();
     expect(portfolio.status).toBe(200);
+    expect(portfolio.data).toMatchObject({
+      nativePositions: [], tokenPositions: [], totals: [], partial: false, errors: [],
+    });
 
     // Treasury: payroll run create -> get -> list -> approve -> execute
     const run = await client.treasury.payrollRuns.create({
@@ -448,9 +457,9 @@ describe("SDK → Server route contract parity (A08)", () => {
       id: "sdk-fund-1",
       description: "Infra",
       amount: { amount: "50", currency: "USDC", decimals: 6 },
-      requestedBy: "unsecured-dev",
     });
     expect(funding.status).toBe(201);
+    expect(funding.data.requestedBy).toBe("unsecured-dev");
     expect((await client.treasury.fundingGates.get("sdk-fund-1")).data.id).toBe("sdk-fund-1");
     expect((await client.treasury.fundingGates.list()).data.data.length).toBeGreaterThanOrEqual(1);
 
